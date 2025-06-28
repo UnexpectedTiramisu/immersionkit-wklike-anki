@@ -1,0 +1,44 @@
+import yaml
+import os
+
+class AddonConfig:
+    def __init__(self, config_path):
+        self.config_path = config_path
+        self.default_config = {
+            'mode': 'client',
+            'wk_level': 1
+        }
+        self._config = None
+        self.load()
+
+    def load(self):
+        """Load configuration from file"""
+        if not os.path.exists(self.config_path):
+            self._config = self.default_config.copy()
+            self.save()
+            return
+
+        with open(self.config_path, 'r', encoding='utf-8') as f:
+            self._config = yaml.safe_load(f) or {}
+
+        # Ensure all default values exist
+        for key, value in self.default_config.items():
+            if key not in self._config:
+                self._config[key] = value
+
+        self.save()  # Save to ensure any missing defaults are written
+
+    def save(self):
+        """Save configuration to file"""
+        with open(self.config_path, 'w', encoding='utf-8') as f:
+            yaml.safe_dump(self._config, f)
+
+    def get(self, key, default=None):
+        """Get a configuration value"""
+        return self._config.get(key, default)
+
+    def set(self, key, value):
+        """Set a configuration value"""
+        self._config[key] = value
+        self.save()
+

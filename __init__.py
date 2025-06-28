@@ -25,11 +25,13 @@ vendor_dir = os.path.join(parent_dir, 'lib')
 sys.path.append(vendor_dir)
 
 from jamdict import Jamdict  # For kanji lookup
-import yaml  # For reading kanji.yaml
+import yaml
 
 from .most_common_reading import get_most_common_reading
 
 from .tts import generate_tts_with_preset
+
+from .addon_config import AddonConfig
 
 from aqt import gui_hooks
 
@@ -50,10 +52,10 @@ jam = Jamdict()
 _known_kanji_cache = None
 _radicals_db_cache = None
 
-# Add at the top with other global variables
-CUR_WK_LEVEL = 1  # Default to level 1
+# Create a global config instance
+config = AddonConfig(CONFIG_PATH)
+CUR_WK_LEVEL = config.get('wk_level', 1)  # Default to level 1 if not set
 _kanji_data = None  # Cache for kanji data from yaml
-
 
 # --- Logging ---
 def log_action(msg):
@@ -61,17 +63,37 @@ def log_action(msg):
     with open(LOGFILE_PATH, 'a', encoding='utf-8') as f:
         f.write(msg + '\n')
 
-# --- Persistent Config for Mode ---
 def get_mode():
-    if not os.path.exists(CONFIG_PATH):
-        return 'client'
-    with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
-        data = yaml.safe_load(f)
-    return data.get('mode', 'client')
+    return config.get('mode', 'client')
+
 
 def set_mode(mode):
-    with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
-        yaml.safe_dump({'mode': mode}, f)
+    config.set('mode', mode)
+
+
+def change_wk_level(new_level):
+    """Change the current WK level and handle card unsuspension"""
+    global CUR_WK_LEVEL
+    old_level = CUR_WK_LEVEL
+    CUR_WK_LEVEL = new_level
+
+    # Save the new level to config
+    config.set('wk_level', new_level)
+
+    # Find and unsuspend cards tagged for this level or lower
+    from aqt import mw
+    if mw and mw.col:
+        for level in range(1, new_level + 1):
+            tag = f"unlock_at_wk_{level}"
+            note_ids = mw.col.find_notes(f'deck:"Encountered::Vocabulary" tag:{tag}')
+
+            for nid in note_ids:
+                note = mw.col.get_note(nid)
+                for card in note.cards():
+                    if card.queue == -1:  # If suspended
+                        card.queue = 0  # Set to new
+                        card.flush()
+                        log_action(f"[UNSUSPEND] Unsuspended vocabulary card for level {level}")
 
 def load_known_kanji():
     """Load kanji data from kanji.yaml"""
@@ -323,32 +345,6 @@ def on_note_added(col, note, deck_id):
 
     notes_to_process.append(note_info)
     # Do not process here; let the poller or menu action call process_queued_notes()
-
-def change_wk_level(new_level):
-    """Change the current WK level and handle card unsuspension"""
-    global CUR_WK_LEVEL
-    old_level = CUR_WK_LEVEL
-    CUR_WK_LEVEL = new_level
-    
-    # Save the new level to config
-    config = {'wk_level': new_level}
-    with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
-        yaml.safe_dump(config, f)
-    
-    # Find and unsuspend cards tagged for this level or lower
-    from aqt import mw
-    if mw and mw.col:
-        for level in range(1, new_level + 1):
-            tag = f"unlock_at_wk_{level}"
-            note_ids = mw.col.find_notes(f'deck:"Encountered::Vocabulary" tag:{tag}')
-            
-            for nid in note_ids:
-                note = mw.col.get_note(nid)
-                for card in note.cards():
-                    if card.queue == -1:  # If suspended
-                        card.queue = 0  # Set to new
-                        card.flush()
-                        log_action(f"[UNSUSPEND] Unsuspended vocabulary card for level {level}")
 
 # Add this function to handle browser menu action
 def setup_browser_menu(browser: aqt.browser.Browser):
@@ -639,5 +635,3 @@ threading.Thread(target=poll_queue, daemon=True).start()
 
 # Add this to the initialization code
 setup_review_hook()
-
-# --- End of Addon Scaffold ---
