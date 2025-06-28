@@ -1,0 +1,7 @@
+/addon.log
+/try.py
+/lib/
+.idea
+.DS_Store
+.venv
+/.venv/

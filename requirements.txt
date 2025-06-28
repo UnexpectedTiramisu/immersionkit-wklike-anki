@@ -1,0 +1,4 @@
+mypy
+aqt[qt6]
+ruamel.yaml
+jamdict
