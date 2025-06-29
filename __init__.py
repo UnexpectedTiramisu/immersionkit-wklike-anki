@@ -34,7 +34,7 @@ from .tts import generate_tts_with_preset
 
 from .addon_config import AddonConfig
 
-from .llm_handler import get_reading_mnemonic, get_meaning_mnemonic
+from .llm_handler import get_reading_and_meaning_mnemonic
 
 from .utils import kata_to_hira
 
@@ -629,12 +629,14 @@ def process_kanji_cards_for_mnemonics(note_ids: list[int] = None):
             meanings = note['meanings'] if note['meanings'] else ''
             if ";" in meanings:
                 meaning = meanings.split(";")[0]
-            note['meaning_mnemonic'] = get_meaning_mnemonic(meaning, note['radicals_names'].split(", "))
-            reading_for_mnemonic = kata_to_hira(note['reading_on']) if note['reading_on'] else note['reading_kun']
-            note['reading_mnemonic'] = get_reading_mnemonic(reading_for_mnemonic, meaning, load_known_kanji())
 
-            print(note)
-            print(f"[DEBUG] Generated mnemonics for {note['kanji']}: {note['meaning_mnemonic']}, {note['reading_mnemonic']}")
+            #note['meaning_mnemonic'], original_meaning_story = get_meaning_mnemonic(meaning, note['radicals_names'].split(", "))
+            reading_for_mnemonic = kata_to_hira(note['reading_on']) if note['reading_on'] else note['reading_kun']
+            meaning_mnemonic, reading_mnemonic = get_reading_and_meaning_mnemonic(meaning, note['radicals_names'].split(", "), reading_for_mnemonic, load_known_kanji())
+            #note['reading_mnemonic'] = get_reading_mnemonic(reading_for_mnemonic, meaning, original_meaning_story, load_known_kanji())
+
+            note['meaning_mnemonic'] = meaning_mnemonic
+            note['reading_mnemonic'] = reading_mnemonic
 
             col.update_note(note)
             log_action(f"[INFO] Mnemonics for note: {note.id} generated.")
