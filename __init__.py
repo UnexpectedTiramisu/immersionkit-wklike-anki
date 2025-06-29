@@ -5,6 +5,7 @@ import threading
 import time
 
 import anki
+import requests
 from anki import hooks
 import aqt
 
@@ -623,6 +624,22 @@ def setup_review_hook():
     # Register the hook
     gui_hooks.reviewer_did_answer_card.append(on_card_reviewed)
 
+def before_sync():
+    print(f"[DEBUG] Before sync hook called")
+    # if we are in client mode, try to call the server
+    if config.get('mode') == 'client':
+        try:
+            print(f"[DEBUG] Trying to call server")
+            response = requests.post(f"http://{config.get('server_url')}:{config.get('server_anki_connect_port')}", json={
+                'action': 'sync',
+                'version': 6
+            })
+            print(f"[DEBUG] Server response: {response.text}")
+        except Exception as e:
+            print(f"[ERROR] Error calling server: {e}")
+    else:
+        print(f"[DEBUG] Not in client mode, skipping sync request on other machine")
+
 # Add this to the initialization code
 def init():
     # Existing init code...
@@ -639,6 +656,8 @@ anki.hooks.addHook(
     'browser.setupMenus',
     setup_browser_menu
 )
+
+gui_hooks.sync_will_start.append(before_sync)
 
 print(f"[DEBUG] Menu setup complete")
 
