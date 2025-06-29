@@ -45,9 +45,6 @@ RADICALS_YAML_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '..
 LOGFILE_PATH = os.path.join(os.path.dirname(__file__), 'addon.log')
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), 'addon_config.yaml')
 
-# Jamdict instance (singleton)
-jam = Jamdict()
-
 # Module-level cache for kanji.yaml
 _known_kanji_cache = None
 _radicals_db_cache = None
@@ -137,7 +134,7 @@ def get_radical_name(char):
     return '?'
 
 # --- Card Existence Checks ---
-def card_exists(col, model_name, field_name, value):
+def card_exists(col, model_name, field_name, value, subdeck_specifier = ''):
     """Return True if a note with the given value in the given field exists in any 'Encountered::' subdeck."""
     model = col.models.by_name(model_name)
     if not model:
@@ -149,7 +146,7 @@ def card_exists(col, model_name, field_name, value):
             break
     if idx is None:
         return False
-    for nid in col.find_notes(f'deck:Encountered* {field_name}:"{value}"'):
+    for nid in col.find_notes(f'deck:Encountered{subdeck_specifier}* {field_name}:"{value}"'):
         return True
     return False
 
@@ -179,10 +176,12 @@ def create_kanji_card(kanji_char, col):
     Create a new Anki card for the given kanji character using the 'Encountered Kanji Model'.
     Only meanings, kanji, and readings (on/kun) are filled for now.
     """
-    if card_exists(col, 'Encountered Kanji Model', 'kanji', kanji_char):
+    if card_exists(col, 'Encountered Kanji Model', 'kanji', kanji_char, subdeck_specifier='::Kanji'):
         log_action(f"[SKIP] Kanji card for '{kanji_char}' already exists.")
         return False
     # Find the exact kanji entry for meanings
+    # Jamdict instance (singleton)
+    jam = Jamdict()
     k_result = jam.lookup(kanji_char)
     k_entry = None
     if k_result and k_result.chars:
@@ -208,7 +207,8 @@ def create_kanji_card(kanji_char, col):
         radicals,         # radicals
         radical_names,    # radical_names
         '',            #     audio, (other fields)
-        ''            # uuid
+        '',            # uuid
+        ''              # source
     ]
     model = col.models.by_name('Encountered Kanji Model')
     note = col.new_note(model)
@@ -229,7 +229,7 @@ def create_kanji_card(kanji_char, col):
 
     return True
 
-def create_word_card(word, kana, kanji_chars, meaning, col, suspend=False, tag=None):
+def create_word_card(word, kana, kanji_chars, meaning, source, col, suspend=False, tag=None):
     """
     Create a new Anki card for the given word using the 'Encountered Word Model'.
     meanings, word, readings, kanji, kanji_names are filled for now.
@@ -246,6 +246,9 @@ def create_word_card(word, kana, kanji_chars, meaning, col, suspend=False, tag=N
         log_action(f"[SKIP] Word card for '{word}' already exists.")
         return False
     # Only use jamdict to find the meaning if none was supplied
+    # Jamdict instance (singleton)
+    jam = Jamdict()
+
     if not meaning:
         result = jam.lookup(word)
         if result.entries:
@@ -279,7 +282,8 @@ def create_word_card(word, kana, kanji_chars, meaning, col, suspend=False, tag=N
         ', '.join(kanji_chars), # kanji
         kanji_names_str,  # kanji_names
         '', '', '',    # type, sentences, audio
-        ''             # uuid
+        '',             # uuid
+        source              # source
     ]
 
     note.fields = []
@@ -308,7 +312,7 @@ def create_word_card(word, kana, kanji_chars, meaning, col, suspend=False, tag=N
     # Generate TTS
     generate_tts_with_preset(note, kana, "audio")
 
-    return note
+    return True
 
 # --- Delete Note from Staging ---
 def delete_note(note):
@@ -340,7 +344,8 @@ def on_note_added(col, note, deck_id):
 
     note_info = {
         'fields': {k: note[k] for k in note.keys()},
-        'deck': 'Encountered::Staging'
+        'deck': 'Encountered::Staging',
+        'preserve_original': False
     }
 
     notes_to_process.append(note_info)
@@ -485,6 +490,7 @@ def setup_menu(mw):
 
 # Modify the process_queued_notes function to respect preserve_original flag
 def process_queued_notes():
+    print(f"[DEBUG] Processing queued notes: {notes_to_process}")
     if not notes_to_process:
         return
 
@@ -501,10 +507,11 @@ def process_queued_notes():
         query = f'deck:"Encountered::Staging"'
         for field, value in note_info['fields'].items():
             # only add the field if it's not empty
-            if value and value != '':
+            if value and value != '' and len(value) < 32:
                 query += f' {field}:"{value}"'
 
         note_ids = col.find_notes(query)
+        print(f"[DEBUG] Query: {query}, note_ids: {note_ids}")
         for nid in note_ids:
             note = col.get_note(nid)
             # Extract kanji/vocab information with field name handling
@@ -512,12 +519,18 @@ def process_queued_notes():
             kana_field = ''
             meaning_field = ''
 
+            word_source = source_deck
+
+            print(f"Note model: {note.note_type()['name']}")
+
             # Try different field name patterns
-            if 'Japanese' in fields:
+            if note.note_type()['name'] == 'Yomitan Encountered':
+                word_source = note['SourceURL']
                 kanji_field = note['Japanese']
                 kana_field = note['Kana']
                 meaning_field = note['English']
-            elif 'Kanji' in fields:
+            elif note.note_type()['name'] == 'DaKanji':
+                word_source = "DaKanji"
                 kanji_field = note['Kanji']
                 kana_field = note['Kana']
                 meaning_field = note['Translations']
@@ -526,6 +539,10 @@ def process_queued_notes():
                 kanji_field = note['kanji']
                 kana_field = note['kana']
                 meaning_field = note['meaning']
+
+            if not kana_field or not meaning_field:
+                log_action(f"[ERROR] Missing kana or meaning for note: {note.id}, skipping.")
+                continue
 
             # Process kanji characters
             kanji_only = get_kanji_chars(kanji_field)
@@ -545,11 +562,12 @@ def process_queued_notes():
 
             # Create vocabulary card
             tag = f"unlock_at_wk_{max_level}" if suspend else None
-            created_note = create_word_card(
+            did_create_note = create_word_card(
                 kanji_field,
                 kana_field,
                 list(kanji_only),
                 meaning_field,
+                word_source,
                 col,
                 suspend=suspend,
                 tag=tag
@@ -557,11 +575,12 @@ def process_queued_notes():
 
             # Only delete the original note if it's from Staging and preserve_original is False
             if source_deck == 'Encountered::Staging' and not preserve_original:
-                nids = col.find_notes(f'deck:"{source_deck}" kanji:"{kanji_field}"')
-                for nid in nids:
-                    note = col.get_note(nid)
-                    log_action(f"[DELETE] Staging note: {kanji_field} the note has the following id: {nid}")
+                    log_action(f"[DELETE] Staging note: {kanji_field} / {kana_field} the note has the following id: {nid}")
                     col.remove_notes([nid])
+            else:
+                log_action(f"[INFO] Staging note: {kanji_field} not deleted. preserve_original = {preserve_original}")
+
+            print("I am HERE")
 
 # --- Hook for new note creation ---
 def get_kanji_chars(text):
