@@ -11,14 +11,9 @@ from jamdict import Jamdict
 from collections import Counter
 from typing import Dict, List, Tuple
 
-jam = Jamdict()
+from .utils import kata_to_hira
 
-def kata_to_hira(s: str) -> str:
-    # Convert a katakana string to hiragana
-    return ''.join(
-        chr(ord(ch) - 0x60) if 'ァ' <= ch <= 'ン' else ch
-        for ch in s
-    )
+jam = Jamdict()
 
 def get_reading_frequency(kanji: str) -> Tuple[Dict[str, int], Dict[str, int]]:
     """

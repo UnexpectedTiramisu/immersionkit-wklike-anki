@@ -34,6 +34,10 @@ from .tts import generate_tts_with_preset
 
 from .addon_config import AddonConfig
 
+from .llm_handler import get_reading_mnemonic, get_meaning_mnemonic
+
+from .utils import kata_to_hira
+
 from aqt import gui_hooks
 
 # --- Anki Addon: Kanji Card Auto-Generator ---
@@ -45,6 +49,7 @@ RADICALS_YAML_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '..
 
 LOGFILE_PATH = os.path.join(os.path.dirname(__file__), 'addon.log')
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), 'addon_config.yaml')
+CUSTOM_READING_MNEMONICS_PATH = os.path.join(os.path.dirname(__file__), 'custom_reading_mnemonics.yaml')
 
 # Module-level cache for kanji.yaml
 _known_kanji_cache = None
@@ -405,6 +410,9 @@ def setup_menu(mw):
     def open_logfile():
         os.system(f'open "{LOGFILE_PATH}"')
 
+    def open_custom_reading_mnemonics_file():
+        os.system(f'open "{CUSTOM_READING_MNEMONICS_PATH}"')
+
     def set_client_mode():
         set_mode('client')
         log_action('[MODE] Switched to client mode')
@@ -452,6 +460,10 @@ def setup_menu(mw):
     action_log = QAction('Open Logfile', mw)
     action_log.triggered.connect(open_logfile)
     menu.addAction(action_log)
+
+    action_custom_reading_mnemonics = QAction('Configure Custom Reading Mnemonics', mw)
+    action_custom_reading_mnemonics.triggered.connect(open_custom_reading_mnemonics_file)
+    menu.addAction(action_custom_reading_mnemonics)
 
     # Add WK level action
     action_wk = QAction('Modify WK Level', mw)
@@ -583,6 +595,59 @@ def process_queued_notes():
 
             print("I am HERE")
 
+
+def find_kanji_notes_with_generatable_mnemonics():
+    col = aqt.mw.col
+    if not col:
+        log_action("[ERROR] Collection not found in find_kanji_notes_with_generatable_mnemonics, skipping.")
+        return
+
+    # Build a search query for notes in Encountered::Kanji that need mnemonics
+    query = (
+        'deck:"Encountered::Kanji" '
+        '(reading_mnemonic: OR meaning_mnemonic:) '  # ':' with no string after it matches empty fields
+        '-tag:autocard_mnemonic_failed'  # exclude notes with failure tag
+    )
+
+    print(f"[DEBUG] Query: {query}")
+
+    return col.find_notes(query)
+
+def process_kanji_cards_for_mnemonics(note_ids: list[int] = None):
+    col = aqt.mw.col
+    if not col:
+        log_action("[ERROR] Collection not found in process_kanji_cards_for_mnemonics, skipping.")
+        return
+
+    for note_id in note_ids:
+        note = col.get_note(note_id)
+
+        print(f"[DEBUG] Generating mnemonics for {note['kanji']}")
+
+        # get mnemonics from llm
+        try:
+            meanings = note['meanings'] if note['meanings'] else ''
+            if ";" in meanings:
+                meaning = meanings.split(";")[0]
+            note['meaning_mnemonic'] = get_meaning_mnemonic(meaning, note['radicals_names'].split(", "))
+            reading_for_mnemonic = kata_to_hira(note['reading_on']) if note['reading_on'] else note['reading_kun']
+            note['reading_mnemonic'] = get_reading_mnemonic(reading_for_mnemonic, meaning, load_known_kanji())
+
+            print(note)
+            print(f"[DEBUG] Generated mnemonics for {note['kanji']}: {note['meaning_mnemonic']}, {note['reading_mnemonic']}")
+
+            col.update_note(note)
+            log_action(f"[INFO] Mnemonics for note: {note.id} generated.")
+        except Exception as e:
+            # add autocard_mnemonic_failed tag
+            log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
+            note.add_tag('autocard_mnemonic_failed')
+        # todo write the error to the note's info field
+
+
+    return note_ids
+
+
 # --- Hook for new note creation ---
 def get_kanji_chars(text):
     # Remove all hiragana and katakana from the string
@@ -668,8 +733,15 @@ def poll_queue():
         process_queued_notes()
         time.sleep(5)  # Check every 5 seconds
 
+def deferred_editing_queue():
+    while True:
+        gen_mnemonics_note_ids = find_kanji_notes_with_generatable_mnemonics()
+        process_kanji_cards_for_mnemonics(gen_mnemonics_note_ids)
+        time.sleep(10)
+
 # Start the poller in a background thread (safe if process_queued_notes only uses the DB, not GUI)
 threading.Thread(target=poll_queue, daemon=True).start()
+threading.Thread(target=deferred_editing_queue, daemon=True).start()
 
 # Add this to the initialization code
 setup_review_hook()
