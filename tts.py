@@ -43,6 +43,11 @@ def generate_tts_with_preset(note, text, destination_field_name=None):
         preset_name: Name of the preset to use
         destination_field_name: Optional field name to append the audio tag to
     """
+    from aqt import mw
+    col = mw.col
+    if col is None:
+        print("[ERROR] Anki collection is not loaded.")
+        return
     
     # Get the preset configuration
     presets = awesometts_addon.config['presets']
@@ -54,14 +59,9 @@ def generate_tts_with_preset(note, text, destination_field_name=None):
     
     def on_success(path):
         """Called when TTS generation succeeds"""
-        filename = str(os.path.basename(path))
+        # Use Anki's media.addFile() to properly register the file
+        filename = col.media.addFile(path)
         audio_tag = '[sound:%s]' % filename
-
-        from aqt import mw
-        col = mw.col
-        if col is None:
-            print("[ERROR] Anki collection is not loaded.")
-            return
         
         if destination_field_name:
             # Overwrite destination field
