@@ -104,16 +104,16 @@ def load_known_kanji():
     global _kanji_data
     if _kanji_data is not None:
         return _kanji_data
-    
+
     if not os.path.exists(KANJI_YAML_PATH):
         print(f"[DEBUG] Kanji file not found at {KANJI_YAML_PATH}")
         _kanji_data = {}
         return _kanji_data
-        
+
     with open(KANJI_YAML_PATH, 'r', encoding='utf-8') as f:
         _kanji_data = yaml.safe_load(f)
         print("[Debug] Loaded kanji data.")
-    
+
     return _kanji_data
 
 def load_radicals_db():
@@ -161,11 +161,11 @@ def card_exists(col, model_name, field_name, value, subdeck_specifier = ''):
 def should_create_kanji_card(char):
     """Determine if we should create a kanji card"""
     kanji_data = load_known_kanji()
-    
+
     # If kanji is not in the data file, we should create a card
     if char not in [entry['word'] for entry in kanji_data.values()]:
         return True
-    
+
     # If kanji is in the file, we don't create a card regardless of level
     return False
 
@@ -222,7 +222,7 @@ def create_kanji_card(kanji_char, col):
     for i, value in enumerate(fields):
         note.fields.append(value)
     # Set deck to 'Encountered::Kanji'
-    
+
     deck = col.decks.by_name('Encountered::Kanji')
     col.add_note(note, deck['id'])
     log_action(f"[ADD] Kanji card: {fields}")
@@ -239,7 +239,7 @@ def create_word_card(word, kana, kanji_chars, meaning, source, col, suspend=Fals
     """
     Create a new Anki card for the given word using the 'Encountered Word Model'.
     meanings, word, readings, kanji, kanji_names are filled for now.
-    
+
     Args:
         word: The word in Japanese
         kana: Reading in kana
@@ -296,11 +296,11 @@ def create_word_card(word, kana, kanji_chars, meaning, source, col, suspend=Fals
 
     for i, value in enumerate(fields):
         note.fields.append(value)
-    
+
     # Set deck to 'Encountered::Vocabulary'
     deck = col.decks.by_name('Encountered::Vocabulary')
     note_id = col.add_note(note, deck['id'])
-    
+
     # Suspend the card if requested
     if suspend:
         # Get all cards generated from this note
@@ -308,11 +308,11 @@ def create_word_card(word, kana, kanji_chars, meaning, source, col, suspend=Fals
         for card in cards:
             card.queue = -1  # -1 represents suspended state
             card.flush()
-    
+
     # Add tag if available
     if tag:
         note.add_tag(tag)
-    
+
     log_action(f"[ADD] Word card: {fields} {'(suspended)' if suspend else ''}")
 
     # Generate TTS
@@ -338,7 +338,7 @@ def on_note_added(col, note, deck_id):
     deck = col.decks.by_name("Encountered::Staging")
     if deck is None:
         return
-    
+
     if deck['id'] != deck_id:
         return
 
@@ -360,7 +360,7 @@ def on_note_added(col, note, deck_id):
 # Add this function to handle browser menu action
 def setup_browser_menu(browser: aqt.browser.Browser):
     from aqt.qt import QMenu, QAction
-    
+
     def on_process_selected():
         # Get selected notes
         selected_notes = browser.selectedNotes()
@@ -369,7 +369,7 @@ def setup_browser_menu(browser: aqt.browser.Browser):
             from aqt.utils import showWarning
             showWarning("Please select some notes first.")
             return
-            
+
         # Queue the selected notes
         for note_id in selected_notes:
             note = browser.mw.col.get_note(note_id)
@@ -386,10 +386,10 @@ def setup_browser_menu(browser: aqt.browser.Browser):
             }
             notes_to_process.append(note_info)
             log_action(f"[QUEUE] Manual queue of note from {note_info['deck']}")
-        
+
         # Process the queued notes
         process_queued_notes()
-        
+
         # Refresh browser view
         browser.model.reset()
 
@@ -402,6 +402,129 @@ def setup_browser_menu(browser: aqt.browser.Browser):
     gen_from_cards_action.setStatusTip('Fetches')
     gen_from_cards_action.triggered.connect(on_process_selected)
     menu.addAction(gen_from_cards_action)
+
+    # Add action to generate mnemonics for selected cards
+    def on_generate_mnemonics():
+        # Get selected notes
+        selected_notes = browser.selectedNotes()
+        if not selected_notes:
+            # Show warning if no notes selected
+            from aqt.utils import showWarning
+            showWarning("Please select some notes first.")
+            return
+
+        # Process the selected notes in a background thread to avoid blocking UI
+        def process_mnemonics():
+            process_kanji_cards_for_mnemonics(selected_notes)
+            # Refresh browser view on the main thread
+            aqt.mw.taskman.run_on_main(browser.model.reset)
+
+        threading.Thread(target=process_mnemonics, daemon=True).start()
+
+    gen_mnemonics_action = aqt.qt.QAction('Generate &Mnemonics for selected cards', browser.form.menubar)
+    gen_mnemonics_action.setStatusTip('Generates mnemonics for selected kanji cards')
+    gen_mnemonics_action.triggered.connect(on_generate_mnemonics)
+    menu.addAction(gen_mnemonics_action)
+
+    # Add action to generate mnemonics for a single selected card with text editing
+    def on_generate_single_mnemonic():
+        # Get selected notes
+        selected_notes = browser.selectedNotes()
+        if not selected_notes:
+            # Show warning if no notes selected
+            from aqt.utils import showWarning
+            showWarning("Please select a note first.")
+            return
+
+        # Ensure only one note is selected
+        if len(selected_notes) > 1:
+            from aqt.utils import showWarning
+            showWarning("Please select only one note.")
+            return
+
+        note_id = selected_notes[0]
+        note = browser.mw.col.get_note(note_id)
+
+        # Create dialog for editing text
+        from aqt.qt import QDialog, QVBoxLayout, QLabel, QTextEdit, QDialogButtonBox, Qt
+
+        dialog = QDialog(browser)
+        dialog.setWindowTitle("Edit Text for Mnemonic Generation")
+
+        layout = QVBoxLayout()
+
+        # Get meaning and reading from note
+        meaning = note['meanings'] if 'meanings' in note else ''
+        if ";" in meaning:
+            meaning = meaning.split(";")[0]
+
+        reading_for_mnemonic = kata_to_hira(note['reading_on']) if note['reading_on'] else note['reading_kun']
+        radicals = note['radicals_names'].split(", ") if 'radicals_names' in note else []
+
+        # Add labels and text edits for meaning and reading
+        layout.addWidget(QLabel("Meaning:"))
+        meaning_edit = QTextEdit()
+        meaning_edit.setText(meaning)
+        layout.addWidget(meaning_edit)
+
+        layout.addWidget(QLabel("Reading:"))
+        reading_edit = QTextEdit()
+        reading_edit.setText(reading_for_mnemonic)
+        layout.addWidget(reading_edit)
+
+        layout.addWidget(QLabel("Radicals (comma separated):"))
+        radicals_edit = QTextEdit()
+        radicals_edit.setText(", ".join(radicals))
+        layout.addWidget(radicals_edit)
+
+        # Add buttons
+        button_box = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            Qt.Orientation.Horizontal,
+            dialog
+        )
+        button_box.accepted.connect(dialog.accept)
+        button_box.rejected.connect(dialog.reject)
+        layout.addWidget(button_box)
+
+        dialog.setLayout(layout)
+
+        # Show dialog and handle result
+        if dialog.exec():
+            # Get edited values
+            edited_meaning = meaning_edit.toPlainText()
+            edited_reading = reading_edit.toPlainText()
+            edited_radicals = [r.strip() for r in radicals_edit.toPlainText().split(",")]
+
+            # Process in background thread
+            def process_single_mnemonic():
+                try:
+                    # Generate mnemonics
+                    meaning_mnemonic, reading_mnemonic = get_reading_and_meaning_mnemonic(
+                        edited_meaning, edited_radicals, edited_reading, load_known_kanji()
+                    )
+
+                    # Update note
+                    note['meaning_mnemonic'] = meaning_mnemonic
+                    note['reading_mnemonic'] = reading_mnemonic
+                    browser.mw.col.update_note(note)
+
+                    # Refresh browser view on the main thread
+                    aqt.mw.taskman.run_on_main(browser.model.reset)
+
+                    log_action(f"[INFO] Mnemonics for note: {note.id} generated with edited text.")
+                except Exception as e:
+                    log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
+                    # Show error on main thread
+                    from aqt.utils import showWarning
+                    aqt.mw.taskman.run_on_main(lambda: showWarning(f"Error generating mnemonics: {e}"))
+
+            threading.Thread(target=process_single_mnemonic, daemon=True).start()
+
+    gen_single_mnemonic_action = aqt.qt.QAction('Generate Mnemonic for &Single Card (with editing)', browser.form.menubar)
+    gen_single_mnemonic_action.setStatusTip('Generates mnemonics for a single selected kanji card with text editing')
+    gen_single_mnemonic_action.triggered.connect(on_generate_single_mnemonic)
+    menu.addAction(gen_single_mnemonic_action)
 
 
 def setup_menu(mw):
@@ -498,6 +621,18 @@ def setup_menu(mw):
     menu.addAction(action_client)
     menu.addAction(action_server)
 
+    # Add automatic mnemonic generation toggle
+    action_auto_mnemonic = QAction('Automatic mnemonic generation', mw)
+    action_auto_mnemonic.setCheckable(True)
+    action_auto_mnemonic.setChecked(config.get('auto_mnemonic_generation', True))
+
+    def toggle_auto_mnemonic():
+        config.set('auto_mnemonic_generation', action_auto_mnemonic.isChecked())
+        log_action(f'[CONFIG] Automatic mnemonic generation set to {action_auto_mnemonic.isChecked()}')
+
+    action_auto_mnemonic.triggered.connect(toggle_auto_mnemonic)
+    menu.addAction(action_auto_mnemonic)
+
     mw.form.menuTools.addMenu(menu)
 
 
@@ -509,7 +644,7 @@ def process_queued_notes():
 
     col = aqt.mw.col
     new_kanji = []
-    
+
     while notes_to_process:
         note_info = notes_to_process.pop(0)
         fields = note_info['fields']
@@ -657,7 +792,7 @@ def get_kanji_chars(text):
 
 def setup_review_hook():
     """Setup the review hook to handle unsuspending vocabulary cards."""
-    
+
     def on_card_reviewed(reviewer, card, ease):
         print(f"[DEBUG] Review hook called for card {card.id}")
         # Check if the card is from Encountered::Kanji deck
@@ -678,7 +813,7 @@ def setup_review_hook():
             # Search for vocabulary cards containing this kanji
             col = reviewer.mw.col
             vocab_notes = col.find_notes(f'deck:"Encountered::Vocabulary" kanji:*{kanji}*')
-            
+
             for nid in vocab_notes:
                 note = col.get_note(nid)
                 # Unsuspend all cards from this note
@@ -710,7 +845,7 @@ def before_sync():
 # Add this to the initialization code
 def init():
     # Existing init code...
-    
+
     # Add browser menu
     from aqt.gui_hooks import browser_menus_did_init
     browser_menus_did_init.append(setup_browser_menu)
@@ -737,8 +872,9 @@ def poll_queue():
 
 def deferred_editing_queue():
     while True:
-        gen_mnemonics_note_ids = find_kanji_notes_with_generatable_mnemonics()
-        process_kanji_cards_for_mnemonics(gen_mnemonics_note_ids)
+        if config.get('auto_mnemonic_generation', True):
+            gen_mnemonics_note_ids = find_kanji_notes_with_generatable_mnemonics()
+            process_kanji_cards_for_mnemonics(gen_mnemonics_note_ids)
         time.sleep(10)
 
 # Start the poller in a background thread (safe if process_queued_notes only uses the DB, not GUI)

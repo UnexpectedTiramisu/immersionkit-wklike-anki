@@ -1,10 +1,12 @@
 # Requires lm_studio
+import subprocess
+
 import requests
 import re
 import os
 import yaml
 
-MODEL = "qwen/qwen3-1.7b"
+MODEL = "mistralai/mistral-nemo-instruct-2407"
 
 def meaning_mnemonic_prompt_payload(meaning, radicals, reading_homophone):
     return {
@@ -13,7 +15,7 @@ def meaning_mnemonic_prompt_payload(meaning, radicals, reading_homophone):
       { "role": "system", "content": "You are an author and write very memorable short stories using the words provided by the user. They should not be longer than 3 sentences. You must use all of the words provided exactly, you may not leave one out. Only respond with the story itself, do not talk to the user and do not acknowledge their prompt." },
       { "role": "user", "content": f"{meaning}, {reading_homophone}, {', '.join(radicals)}" }
     ],
-    "temperature": 0.85,
+    "temperature": 0.7,
     "max_tokens": -1,
     "stream": False
   }
@@ -22,16 +24,22 @@ def reading_mnemonic_prompt_payload(meaning_story, reading_homophone):
     return {
     "model": MODEL,
     "messages": [
-      { "role": "system", "content": "You are an author and write very memorable short stories using a writing prompt and words provided by the user. Your continuation should not be longer than 3 sentences. You must use all of the words provided exactly, you may not leave one out and you may not change them. Only respond with the new story itself, do not repeat the story the user supplied to you. Do not talk to the user, do not acknowledge their prompt." },
+      { "role": "system", "content": "You are an author and write very memorable short stories using a writing prompt and words provided by the user. Your continuation should not be longer than 3 sentences and not repeat anything in the original story. You must use all of the words provided exactly, you may not leave one out and you may not change them. Only respond with the new story itself, do not repeat the story the user supplied to you. Do not talk to the user, do not acknowledge their prompt." },
       { "role": "user", "content": f"Story: \"{meaning_story}\", Words: {reading_homophone}" }
     ],
-    "temperature": 0.85,
+    "temperature": 0.7,
     "max_tokens": -1,
     "stream": False
   }
 
 def get_api_response(payload):
-    return requests.post("http://localhost:1234/api/v0/chat/completions", json=payload).json()
+    # check if api is running
+    try:
+        return requests.post("http://localhost:1234/api/v0/chat/completions", json=payload).json()
+    except Exception as e:
+        print("LM Studio server may not not running")
+        subprocess.run(["lms", "server", "start"])
+
 
 def find_reading_homophone(reading, kanji_data):
     # First check custom reading mnemonics

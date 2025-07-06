@@ -6,7 +6,8 @@ class AddonConfig:
         self.config_path = config_path
         self.default_config = {
             'mode': 'client',
-            'wk_level': 1
+            'wk_level': 1,
+            'auto_mnemonic_generation': True
         }
         self._config = None
         self.load()
@@ -41,4 +42,3 @@ class AddonConfig:
         """Set a configuration value"""
         self._config[key] = value
         self.save()
-
