@@ -4,6 +4,7 @@ import re
 import threading
 import time
 import subprocess
+import traceback
 
 import anki
 import requests
@@ -569,6 +570,7 @@ def setup_browser_menu(browser: aqt.browser.Browser):
                     send_notification("Mnemonic Generation Complete", f"Generated mnemonics for kanji: {kanji}")
                 except Exception as e:
                     log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
+                    traceback.print_exc()
                     # Show error on main thread
                     from aqt.utils import showWarning
                     aqt.mw.taskman.run_on_main(lambda: showWarning(f"Error generating mnemonics: {e}"))
@@ -816,6 +818,7 @@ def process_kanji_cards_for_mnemonics(note_ids: list[int] = None):
         # get mnemonics from llm
         try:
             meanings = note['meanings'] if note['meanings'] else ''
+            meaning = meanings
             if ";" in meanings:
                 meaning = meanings.split(";")[0]
 
@@ -832,6 +835,7 @@ def process_kanji_cards_for_mnemonics(note_ids: list[int] = None):
         except Exception as e:
             # add autocard_mnemonic_failed tag
             log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
+            traceback.print_exc()
             note.add_tag('autocard_mnemonic_failed')
         # todo write the error to the note's info field
 

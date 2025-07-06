@@ -132,6 +132,9 @@ def tag_mnemonic_contents(mnemonic_str, search_term, tag, trailing_char_count=0,
 def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data):
     print(f"Generating meaning mnemonics for {meaning} using radicals {radicals}")
 
+    if '?' in radicals:
+        raise Exception(f"Cannot generate mnemonic for unknown radical (?).")
+
     homophone_result = find_reading_homophone(reading, kanji_data)
     if homophone_result:
         # kanji = homophone_result['kanji']
