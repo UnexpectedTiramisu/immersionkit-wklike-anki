@@ -61,7 +61,7 @@ def find_reading_homophone(reading, kanji_data):
     for kanji, data in kanji_data.items():
         if (reading in data.get('readings_on', []) or 
             reading in data.get('readings_kun', [])):
-            
+
             # Get the reading mnemonic if it exists
             reading_mnemonic = data.get('reading_mnemonic')
             if reading_mnemonic:
@@ -69,7 +69,7 @@ def find_reading_homophone(reading, kanji_data):
                 import re
                 pattern = r'<reading>(.*?)</reading>\s*(.*?)\s*\((.*?)\)'
                 match = re.search(pattern, reading_mnemonic)
-                
+
                 if match:
                     # Create array with three members as specified
                     reading_parts = [
@@ -84,7 +84,7 @@ def find_reading_homophone(reading, kanji_data):
                         'kanji': kanji,
                         'reading_parts': reading_parts
                     }
-    
+
     return False
 
 def format_mnemonics(mnemonics):
@@ -140,35 +140,81 @@ def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data):
     else:
         # kanji = ''
         reading_homophone = ''
-        return Exception(f"Reading {reading} not found in kanji data")
+        raise Exception(f"Reading {reading} not found in kanji data")
 
-    meaning_payload = meaning_mnemonic_prompt_payload(meaning, radicals, reading_homophone)
-    meaning_response = get_api_response(meaning_payload)
-    meaning_response = meaning_response['choices'][0]['message']['content']
-    meaning_response = re.sub(r'<think>.*?</think>', '', meaning_response, flags=re.DOTALL)
-    meaning_response = meaning_response.replace('\n', '')
+    # Generate meaning mnemonic with retry logic
+    max_attempts = 10
+    meaning_response = None
 
-    # Incomplete story protection
-    for word in radicals + [meaning, reading_homophone]:
-        if word.lower() not in meaning_response.lower():
-            print("LLM generated an incomplete meaning mnemonic. Regenerating...")
-            # handle error
+    for attempt in range(max_attempts):
+        try:
+            meaning_payload = meaning_mnemonic_prompt_payload(meaning, radicals, reading_homophone)
+            meaning_response_raw = get_api_response(meaning_payload)
+            meaning_response = meaning_response_raw['choices'][0]['message']['content']
+            meaning_response = re.sub(r'<think>.*?</think>', '', meaning_response, flags=re.DOTALL)
+            meaning_response = meaning_response.replace('\n', '')
 
-    reading_payload = reading_mnemonic_prompt_payload(meaning_response, reading_homophone)
-    reading_response = get_api_response(reading_payload)
-    reading_response = reading_response['choices'][0]['message']['content']
-    reading_response = re.sub(r'<think>.*?</think>', '', reading_response, flags=re.DOTALL)
-    reading_response = reading_response.replace('\n', '')
+            # Validate that all required elements are included
+            all_elements_included = True
+            missing_elements = []
 
-    # Incomplete story protection
-    for word in [reading_homophone]:
-        if word.lower() not in reading_response.lower():
-            print("LLM generated an incomplete meaning mnemonic. Regenerating...")
-            # handle error
+            for word in radicals + [meaning, reading_homophone]:
+                if word.lower() not in meaning_response.lower():
+                    all_elements_included = False
+                    missing_elements.append(word)
 
-    if meaning_response.lower() in reading_response.lower():
-        print("LLM generated an incomplete reading mnemonic. Regenerating...")
-        reading_response = reading_response[meaning_response.len() - 1:]
+            if all_elements_included:
+                print(f"Successfully generated meaning mnemonic on attempt {attempt + 1}")
+                break
+            else:
+                print(f"LLM generated an incomplete meaning mnemonic on attempt {attempt + 1}. Missing: {', '.join(missing_elements)}")
+                print(f"Meaning response: {meaning_response}")
+                if attempt == max_attempts - 1:
+                    raise Exception(f"Failed to generate complete meaning mnemonic after {max_attempts} attempts. Missing elements: {', '.join(missing_elements)}")
+        except Exception as e:
+            if attempt == max_attempts - 1:
+                raise Exception(f"Error generating meaning mnemonic: {str(e)}")
+            print(f"Error on attempt {attempt + 1}: {str(e)}. Retrying...")
+
+    # Generate reading mnemonic with retry logic
+    reading_response = None
+
+    for attempt in range(max_attempts):
+        try:
+            reading_payload = reading_mnemonic_prompt_payload(meaning_response, reading_homophone)
+            reading_response_raw = get_api_response(reading_payload)
+            reading_response = reading_response_raw['choices'][0]['message']['content']
+            reading_response = re.sub(r'<think>.*?</think>', '', reading_response, flags=re.DOTALL)
+            reading_response = reading_response.replace('\n', '')
+
+            # Validate that all required elements are included
+            all_elements_included = True
+            missing_elements = []
+
+            for word in [reading_homophone]:
+                if word.lower() not in reading_response.lower():
+                    all_elements_included = False
+                    missing_elements.append(word)
+
+            # Check if reading response contains the entire meaning response
+            if meaning_response.lower() in reading_response.lower():
+                all_elements_included = False
+                print(f"LLM generated a reading mnemonic that contains the entire meaning mnemonic on attempt {attempt + 1}")
+                # Fix: Use len() instead of .len()
+                reading_response = reading_response[len(meaning_response) - 1:]
+
+            if all_elements_included:
+                print(f"Successfully generated reading mnemonic on attempt {attempt + 1}")
+                break
+            else:
+                print(f"LLM generated an incomplete reading mnemonic on attempt {attempt + 1}. Missing: {', '.join(missing_elements)}")
+                print(f"Meaning response: {reading_response}")
+                if attempt == max_attempts - 1:
+                    raise Exception(f"Failed to generate complete reading mnemonic after {max_attempts} attempts. Missing elements: {', '.join(missing_elements)}")
+        except Exception as e:
+            if attempt == max_attempts - 1:
+                raise Exception(f"Error generating reading mnemonic: {str(e)}")
+            print(f"Error on attempt {attempt + 1}: {str(e)}. Retrying...")
 
     reading_response = tag_mnemonic_contents(reading_response, reading_homophone, 'reading',
                                     trailing_char_count=len(reading_homophone) - len(

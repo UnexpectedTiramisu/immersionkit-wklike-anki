@@ -3,6 +3,7 @@ import sys
 import re
 import threading
 import time
+import subprocess
 
 import anki
 import requests
@@ -65,6 +66,18 @@ def log_action(msg):
     print(f"[DEBUG] Logging: {msg}")
     with open(LOGFILE_PATH, 'a', encoding='utf-8') as f:
         f.write(msg + '\n')
+
+def send_notification(title, message):
+    """Send a macOS notification."""
+    try:
+        # Escape double quotes in the message
+        message = message.replace('"', '\\"')
+        # Use osascript to send a notification
+        applescript = f'display notification "{message}" with title "{title}"'
+        subprocess.run(["osascript", "-e", applescript], check=False)
+        log_action(f"[NOTIFICATION] {title}: {message}")
+    except Exception as e:
+        log_action(f"[ERROR] Failed to send notification: {e}")
 
 def get_mode():
     return config.get('mode', 'client')
@@ -201,9 +214,44 @@ def create_kanji_card(kanji_char, col):
     meanings_val = k_entry.meanings(english_only=True) if callable(k_entry.meanings) else k_entry.meanings
     meanings = '; '.join(str(m) for m in meanings_val) if meanings_val else ''  # type: ignore
     reading_on, reading_kun = get_most_common_reading(kanji_char)
+
+    # Filter out redundant components
+    def filter_redundant_components(components):
+        """Remove components that are already contained in other components."""
+        if not components:
+            return []
+
+        # Create a dictionary to store each component and its sub-components
+        component_dict = {}
+        for comp in components:
+            # Look up this component in the dictionary
+            comp_result = jam.lookup(comp)
+            if comp_result and comp_result.chars:
+                for entry in comp_result.chars:
+                    if entry.literal == comp:
+                        component_dict[comp] = entry.components if hasattr(entry, 'components') else []
+                        break
+            else:
+                component_dict[comp] = []
+
+        # Filter out redundant components
+        filtered_components = []
+        for comp in components:
+            is_redundant = False
+            for other_comp in components:
+                if comp != other_comp and comp in component_dict.get(other_comp, []):
+                    print(f"[DEBUG] Removed redundant component {comp}, already contained in {other_comp}")
+                    is_redundant = True
+                    break
+            if not is_redundant:
+                filtered_components.append(comp)
+
+        return filtered_components
+
     # Radicals and radical names
-    radicals = ', '.join(k_entry.components) if hasattr(k_entry, 'components') else ''
-    radical_names = ', '.join(get_radical_name(c) for c in k_entry.components) if hasattr(k_entry, 'components') else ''
+    filtered_components = filter_redundant_components(k_entry.components) if hasattr(k_entry, 'components') else []
+    radicals = ', '.join(filtered_components) if filtered_components else ''
+    radical_names = ', '.join(get_radical_name(c) for c in filtered_components) if filtered_components else ''
     fields = [
         meanings,         # meanings
         kanji_char,       # kanji
@@ -415,9 +463,11 @@ def setup_browser_menu(browser: aqt.browser.Browser):
 
         # Process the selected notes in a background thread to avoid blocking UI
         def process_mnemonics():
-            process_kanji_cards_for_mnemonics(selected_notes)
+            processed_notes = process_kanji_cards_for_mnemonics(selected_notes)
             # Refresh browser view on the main thread
             aqt.mw.taskman.run_on_main(browser.model.reset)
+            # Send notification
+            send_notification("Mnemonic Generation Complete", f"Generated mnemonics for {len(processed_notes)} cards")
 
         threading.Thread(target=process_mnemonics, daemon=True).start()
 
@@ -513,6 +563,10 @@ def setup_browser_menu(browser: aqt.browser.Browser):
                     aqt.mw.taskman.run_on_main(browser.model.reset)
 
                     log_action(f"[INFO] Mnemonics for note: {note.id} generated with edited text.")
+
+                    # Send notification
+                    kanji = note['kanji'] if 'kanji' in note else ''
+                    send_notification("Mnemonic Generation Complete", f"Generated mnemonics for kanji: {kanji}")
                 except Exception as e:
                     log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
                     # Show error on main thread
