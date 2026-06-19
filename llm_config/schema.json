@@ -1,0 +1,15 @@
+{  "$id": "https://example.com/person.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Person",
+  "type": "object",
+  "properties": {
+    "meaning_mnemonic": {
+      "type": "string",
+      "description": "The meaning mnemonic."
+    },
+    "reading_mnemonic": {
+      "type": "string",
+      "description": "The reading mnemonic."
+    }
+  }
+}
