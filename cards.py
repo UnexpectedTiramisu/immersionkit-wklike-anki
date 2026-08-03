@@ -73,9 +73,9 @@ def _format_xref_meaning(xref):
     return html.escape(xref_word)
 
 
-def _format_word_meanings(entry, original_meaning=""):
+def _format_word_details(entry, original_meaning=""):
     if not entry or not entry.senses:
-        return ""
+        return "", ""
 
     items = []
     for sense in entry.senses:
@@ -92,7 +92,8 @@ def _format_word_meanings(entry, original_meaning=""):
         prefix = f"{tags} " if tags else ""
         items.append(f"<li>{prefix}{glosses}{xrefs}</li>")
 
-    return f'<ol class="meanings">{"".join(items)}</ol>'
+    reading = "|".join(str(kana_form) for kana_form in entry.kana_forms) if entry.kana_forms else ""
+    return f'<ol class="meanings">{"".join(items)}</ol>', reading
 
 
 def card_exists(col, model_name, field_name, value, subdeck_specifier=""):
@@ -226,7 +227,10 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, col, sus
     jam = Jamdict()
 
     entry = _best_word_entry(jam, word, original_meaning)
-    meanings = _format_word_meanings(entry, original_meaning)
+    meanings, dictionary_kana = _format_word_details(entry, original_meaning)
+
+    if not kana:
+        kana = dictionary_kana
 
     kanji_names = []
     for char in kanji_chars:

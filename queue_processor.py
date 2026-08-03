@@ -74,8 +74,8 @@ def process_queued_notes():
                 kana_field = note["kana"]
                 meaning_field = note["meaning"]
 
-            if not kana_field or not meaning_field:
-                log_action(f"[ERROR] Missing kana or meaning for note: {note.id}, skipping.")
+            if not meaning_field:
+                log_action(f"[ERROR] Missing meaning for note: {note.id}, skipping.")
                 continue
 
             kanji_only = get_kanji_chars(kanji_field)
