@@ -1,0 +1,65 @@
+import traceback
+
+import aqt
+
+from ..addon_logging import log_action
+from ..cache import resource_cache
+from ..llm_handler import get_reading_and_meaning_mnemonic
+from ..utils import kata_to_hira
+
+
+def find_kanji_notes_with_generatable_mnemonics():
+    col = aqt.mw.col
+    if not col:
+        log_action("[ERROR] Collection not found in find_kanji_notes_with_generatable_mnemonics, skipping.")
+        return []
+
+    query = (
+        'deck:"Encountered::Kanji" '
+        "(reading_mnemonic: OR meaning_mnemonic:) "
+        "-tag:autocard_mnemonic_failed"
+    )
+
+    print(f"[DEBUG] Query: {query}")
+    return col.find_notes(query)
+
+
+def process_kanji_cards_for_mnemonics(note_ids: list[int] | None = None):
+    col = aqt.mw.col
+    if not col:
+        log_action("[ERROR] Collection not found in process_kanji_cards_for_mnemonics, skipping.")
+        return []
+
+    if note_ids is None:
+        note_ids = []
+
+    for note_id in note_ids:
+        note = col.get_note(note_id)
+
+        print(f"[DEBUG] Generating mnemonics for {note['kanji']}")
+
+        try:
+            meanings = note["meanings"] if note["meanings"] else ""
+            meaning = meanings
+            if ";" in meanings:
+                meaning = meanings.split(";")[0]
+
+            reading_for_mnemonic = kata_to_hira(note["reading_on"]) if note["reading_on"] else note["reading_kun"]
+            meaning_mnemonic, reading_mnemonic = get_reading_and_meaning_mnemonic(
+                meaning,
+                note["radicals_names"].split(", "),
+                reading_for_mnemonic,
+                resource_cache.known_kanji(),
+            )
+
+            note["meaning_mnemonic"] = meaning_mnemonic
+            note["reading_mnemonic"] = reading_mnemonic
+
+            col.update_note(note)
+            log_action(f"[INFO] Mnemonics for note: {note.id} generated.")
+        except Exception as e:
+            log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
+            traceback.print_exc()
+            note.add_tag("autocard_mnemonic_failed")
+
+    return note_ids

@@ -1,0 +1,1 @@
+Never inspect radical_decomposition/kanjivg-master. This is the KanjiVG library with all its necessary svg subfiles only.

@@ -1,41 +1,54 @@
-# Requires lm_studio
 import subprocess
 
 import requests
 import re
-import os
-import yaml
 
-MODEL = "mistralai/mistral-nemo-instruct-2407"
+from .cache import resource_cache
 
-def meaning_mnemonic_prompt_payload(meaning, radicals, reading_homophone):
-    return {
-    "model": MODEL,
-    "messages": [
-      { "role": "system", "content": "You are an author and write very memorable short stories using the words provided by the user. They should not be longer than 3 sentences. You must use all of the words provided exactly, you may not leave one out. Only respond with the story itself, do not talk to the user and do not acknowledge their prompt." },
-      { "role": "user", "content": f"{meaning}, {reading_homophone}, {', '.join(radicals)}" }
-    ],
-    "temperature": 0.7,
-    "max_tokens": -1,
-    "stream": False
-  }
+MODEL = "google/gemma-4-31b"
 
-def reading_mnemonic_prompt_payload(meaning_story, reading_homophone):
-    return {
-    "model": MODEL,
-    "messages": [
-      { "role": "system", "content": "You are an author and write very memorable short stories using a writing prompt and words provided by the user. Your continuation should not be longer than 3 sentences and not repeat anything in the original story. You must use all of the words provided exactly, you may not leave one out and you may not change them. Only respond with the new story itself, do not repeat the story the user supplied to you. Do not talk to the user, do not acknowledge their prompt." },
-      { "role": "user", "content": f"Story: \"{meaning_story}\", Words: {reading_homophone}" }
-    ],
-    "temperature": 0.7,
-    "max_tokens": -1,
-    "stream": False
-  }
+def load_system_prompt():
+    return resource_cache.system_prompt()
+
+def load_prompt_template():
+    return resource_cache.prompt_template()
+
+def get_llm_meaning_reading_mnemonic(meaning, radicals, reading, reading_homophone):
+    promptJson = {
+        "model": MODEL,
+        "input": llm_prompt_from_template(meaning, radicals, reading, reading_homophone),
+        "system_prompt": load_system_prompt(),
+        "temperature": 1,
+        "stream": False
+    }
+
+    return get_api_response(promptJson)
+
+def llm_prompt_from_template(meaning, radicals, reading, reading_homophone):
+    base_prompt = load_prompt_template()
+    base_prompt = base_prompt.replace("{{radical_names}}", "; ".join(str(rad) for rad in radicals))
+    base_prompt = base_prompt.replace("{{kanji_meaning}}", meaning)
+    base_prompt = base_prompt.replace("{{kanji_reading}}", reading)
+    base_prompt = base_prompt.replace("{{reading_homophone}}", reading_homophone)
+
+    print("Prompt: " + base_prompt)
+
+    return base_prompt
 
 def get_api_response(payload):
     # check if api is running
     try:
-        return requests.post("http://localhost:1234/api/v0/chat/completions", json=payload).json()
+        res = requests.post("http://localhost:1234/api/v1/chat", json=payload).json()
+
+        print("Response from llm: " + str(res))
+
+        # get response from output[] where {type: "message" and content: ""} our string
+        # get the string meaning_mnemonic and reading_mnemonic
+
+        return res
+        #meaning_response = meaning_response_raw['choices'][0]['message']['content']
+        #meaning_response = re.sub(r'<think>.*?</think>', '', meaning_response, flags=re.DOTALL)
+        #meaning_response = meaning_response.replace('\n', '')
     except Exception as e:
         print("LM Studio server may not not running")
         subprocess.run(["lms", "server", "start"])
@@ -43,20 +56,17 @@ def get_api_response(payload):
 
 def find_reading_homophone(reading, kanji_data):
     # First check custom reading mnemonics
-    custom_mnemonics_path = os.path.join(os.path.dirname(__file__), 'custom_reading_mnemonics.yaml')
-    if os.path.exists(custom_mnemonics_path):
-        with open(custom_mnemonics_path, 'r', encoding='utf-8') as f:
-            custom_mnemonics = yaml.safe_load(f)
-            if reading in custom_mnemonics:
-                entry = custom_mnemonics[reading]
-                return {
-                    'kanji': '',  # Not needed for custom entries
-                    'reading_parts': [
-                        entry['homophone_part'],
-                        entry['english_word'],
-                        reading
-                    ]
-                }
+    custom_mnemonics = resource_cache.custom_reading_mnemonics()
+    if reading in custom_mnemonics:
+        entry = custom_mnemonics[reading]
+        return {
+            'kanji': '',  # Not needed for custom entries
+            'reading_parts': [
+                entry['homophone_part'],
+                entry['english_word'],
+                reading
+            ]
+        }
 
     for kanji, data in kanji_data.items():
         if (reading in data.get('readings_on', []) or 
@@ -151,84 +161,26 @@ def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data):
 
     for attempt in range(max_attempts):
         try:
-            meaning_payload = meaning_mnemonic_prompt_payload(meaning, radicals, reading_homophone)
-            meaning_response_raw = get_api_response(meaning_payload)
-            meaning_response = meaning_response_raw['choices'][0]['message']['content']
-            meaning_response = re.sub(r'<think>.*?</think>', '', meaning_response, flags=re.DOTALL)
-            meaning_response = meaning_response.replace('\n', '')
-
-            # Validate that all required elements are included
-            all_elements_included = True
-            missing_elements = []
-
-            for word in radicals + [meaning, reading_homophone]:
-                if word.lower() not in meaning_response.lower():
-                    all_elements_included = False
-                    missing_elements.append(word)
-
-            if all_elements_included:
-                print(f"Successfully generated meaning mnemonic on attempt {attempt + 1}")
-                break
-            else:
-                print(f"LLM generated an incomplete meaning mnemonic on attempt {attempt + 1}. Missing: {', '.join(missing_elements)}")
-                print(f"Meaning response: {meaning_response}")
-                if attempt == max_attempts - 1:
-                    raise Exception(f"Failed to generate complete meaning mnemonic after {max_attempts} attempts. Missing elements: {', '.join(missing_elements)}")
+            llm_response = get_llm_meaning_reading_mnemonic(meaning, radicals, reading, reading_homophone)
+            print(f"LLM response: {llm_response}")
+            return "", ""
         except Exception as e:
-            if attempt == max_attempts - 1:
-                raise Exception(f"Error generating meaning mnemonic: {str(e)}")
-            print(f"Error on attempt {attempt + 1}: {str(e)}. Retrying...")
-
-    # Generate reading mnemonic with retry logic
-    reading_response = None
-
-    for attempt in range(max_attempts):
-        try:
-            reading_payload = reading_mnemonic_prompt_payload(meaning_response, reading_homophone)
-            reading_response_raw = get_api_response(reading_payload)
-            reading_response = reading_response_raw['choices'][0]['message']['content']
-            reading_response = re.sub(r'<think>.*?</think>', '', reading_response, flags=re.DOTALL)
-            reading_response = reading_response.replace('\n', '')
-
-            # Validate that all required elements are included
-            all_elements_included = True
-            missing_elements = []
-
-            for word in [reading_homophone]:
-                if word.lower() not in reading_response.lower():
-                    all_elements_included = False
-                    missing_elements.append(word)
-
-            # Check if reading response contains the entire meaning response
-            if meaning_response.lower() in reading_response.lower():
-                all_elements_included = False
-                print(f"LLM generated a reading mnemonic that contains the entire meaning mnemonic on attempt {attempt + 1}")
-                # Fix: Use len() instead of .len()
-                reading_response = reading_response[len(meaning_response) - 1:]
-
-            if all_elements_included:
-                print(f"Successfully generated reading mnemonic on attempt {attempt + 1}")
-                break
+            print(f"Attempt {attempt + 1} failed: {e}")
+            if attempt < max_attempts - 1:
+                print(f"Retrying...")
+                continue
             else:
-                print(f"LLM generated an incomplete reading mnemonic on attempt {attempt + 1}. Missing: {', '.join(missing_elements)}")
-                print(f"Meaning response: {reading_response}")
-                if attempt == max_attempts - 1:
-                    raise Exception(f"Failed to generate complete reading mnemonic after {max_attempts} attempts. Missing elements: {', '.join(missing_elements)}")
-        except Exception as e:
-            if attempt == max_attempts - 1:
-                raise Exception(f"Error generating reading mnemonic: {str(e)}")
-            print(f"Error on attempt {attempt + 1}: {str(e)}. Retrying...")
+                raise e
 
-    reading_response = tag_mnemonic_contents(reading_response, reading_homophone, 'reading',
-                                    trailing_char_count=len(reading_homophone) - len(
-                                        homophone_result['reading_parts'][0]),
-                                    trailing_insert=homophone_result['reading_parts'][2])
-    reading_response = tag_mnemonic_contents(reading_response, meaning, 'kanji')
+#    reading_response = tag_mnemonic_contents(reading_response, reading_homophone, 'reading',
+                                    #trailing_char_count=len(reading_homophone) - len(
+                                    #    homophone_result['reading_parts'][0]),
+                                    #trailing_insert=homophone_result['reading_parts'][2])
+ #   reading_response = tag_mnemonic_contents(reading_response, meaning, 'kanji')
 
+  #  for radical in radicals:
+   #     meaning_response = tag_mnemonic_contents(meaning_response, radical, "radical")
 
-    for radical in radicals:
-        meaning_response = tag_mnemonic_contents(meaning_response, radical, "radical")
+    #meaning_response = tag_mnemonic_contents(meaning_response, meaning, "kanji")
 
-    meaning_response = tag_mnemonic_contents(meaning_response, meaning, "kanji")
-
-    return meaning_response, reading_response
+    #return meaning_response, reading_response

@@ -7,7 +7,7 @@ from importlib import import_module
 
 AWESOMETTS_ADDON_ID = "1436550454"
 
-AWESEMETTS_PRESET_NAME = "Microsoft Azure (Microsoft Server Speech Text to Speech Voice (ja-JP, MayuNeural))"
+AWESEMETTS_PRESET_NAME = "Microsoft Azure Mayu JP"
 
 def find_addon_by_name(addon_name: str) -> Optional[ModuleType]:
     from aqt import mw

@@ -1,12 +1,11 @@
 # Radical names
-penguin
-twenty
+{{radical_names}}
 
 # Kanji meaning
-evil
+{{kanji_meaning}}
 
 # Kanji reading
-へい
+{{kanji_reading}}
 
 # English homophone for the reading
-hay
+{{reading_homophone}}

@@ -1,0 +1,114 @@
+import aqt
+
+from .addon_logging import log_action
+from .cards import create_kanji_card, create_word_card, get_kanji_level, should_create_kanji_card
+from .state import get_wk_level, notes_to_process
+from .utils import get_kanji_chars
+
+
+def on_note_added(col, note, deck_id):
+    deck = col.decks.by_name("Encountered::Staging")
+    if deck is None:
+        return
+
+    if deck["id"] != deck_id:
+        return
+
+    if len(note.keys()) == 0:
+        print(f"[DEBUG] Note added: {note.keys()}")
+        return
+
+    print(f"[DEBUG] Note added: {note.keys()}")
+
+    note_info = {
+        "fields": {k: note[k] for k in note.keys()},
+        "deck": "Encountered::Staging",
+        "preserve_original": False,
+    }
+
+    notes_to_process.append(note_info)
+
+
+def process_queued_notes():
+    print(f"[DEBUG] Processing queued notes: {notes_to_process}")
+    if not notes_to_process:
+        return
+
+    col = aqt.mw.col
+    new_kanji = []
+
+    while notes_to_process:
+        note_info = notes_to_process.pop(0)
+        source_deck = note_info["deck"]
+        preserve_original = note_info.get("preserve_original", False)
+
+        query = 'deck:"Encountered::Staging"'
+        for field, value in note_info["fields"].items():
+            if value and value != "" and len(value) < 32:
+                query += f' {field}:"{value}"'
+
+        note_ids = col.find_notes(query)
+        print(f"[DEBUG] Query: {query}, note_ids: {note_ids}")
+        for nid in note_ids:
+            note = col.get_note(nid)
+            kanji_field = ""
+            kana_field = ""
+            meaning_field = ""
+
+            word_source = source_deck
+
+            print(f"Note model: {note.note_type()['name']}")
+
+            if note.note_type()["name"] == "Yomitan Encountered":
+                word_source = note["SourceURL"]
+                kanji_field = note["Japanese"]
+                kana_field = note["Kana"]
+                meaning_field = note["English"]
+            elif note.note_type()["name"] == "DaKanji":
+                word_source = "DaKanji"
+                kanji_field = note["Kanji"]
+                kana_field = note["Kana"]
+                meaning_field = note["Translations"]
+            else:
+                kanji_field = note["kanji"]
+                kana_field = note["kana"]
+                meaning_field = note["meaning"]
+
+            if not kana_field or not meaning_field:
+                log_action(f"[ERROR] Missing kana or meaning for note: {note.id}, skipping.")
+                continue
+
+            kanji_only = get_kanji_chars(kanji_field)
+
+            suspend = False
+            max_level = 0
+            for char in kanji_only:
+                if should_create_kanji_card(char):
+                    if create_kanji_card(char, col):
+                        new_kanji.append(char)
+                        print(f"[DEBUG] Kanji {char} created.")
+                else:
+                    level = get_kanji_level(char)
+                    if level and level > get_wk_level():
+                        suspend = True
+                        max_level = max(max_level, level)
+
+            tag = f"unlock_at_wk_{max_level}" if suspend else None
+            create_word_card(
+                kanji_field,
+                kana_field,
+                list(kanji_only),
+                meaning_field,
+                word_source,
+                col,
+                suspend=suspend,
+                tag=tag,
+            )
+
+            if source_deck == "Encountered::Staging" and not preserve_original:
+                log_action(f"[DELETE] Staging note: {kanji_field} / {kana_field} the note has the following id: {nid}")
+                col.remove_notes([nid])
+            else:
+                log_action(f"[INFO] Staging note: {kanji_field} not deleted. preserve_original = {preserve_original}")
+
+            print("I am HERE")
