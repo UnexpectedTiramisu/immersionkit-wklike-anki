@@ -11,6 +11,7 @@ from .addon_logging import log_action
 from .cache import resource_cache
 from .most_common_reading import get_most_common_reading
 from .tts import generate_tts_with_preset
+from .radical_decomposition import decompose
 
 
 SENSE_TAG_LABELS = {
@@ -186,12 +187,16 @@ def create_kanji_card(kanji_char, col):
 
         return filtered_components
 
-    filtered_components = filter_redundant_components(k_entry.components) if hasattr(k_entry, "components") else []
-    radicals = ", ".join(filtered_components) if filtered_components else ""
-    radical_names = ", ".join(resource_cache.radical_name(c) for c in filtered_components) if filtered_components else ""
+    kanji_radical_decomposition = decompose.decompose_kanji(kanji_char)
+    # result is a list of pairs (tuple) (component, name)
+    # split into radicals and radical_names, which are lists; then spit into strings
+    radicals, radical_names = zip(*kanji_radical_decomposition)
+    radicals = ', '.join([str(s) for s in radicals])
+    radical_names = ', '.join([str(s) for s in radical_names])
+
     fields = [
-        meanings,
         kanji_char,
+        meanings,
         reading_on,
         reading_kun,
         "",
@@ -202,6 +207,9 @@ def create_kanji_card(kanji_char, col):
         "",
         "",
     ]
+
+    print("kanji card data: ", fields)
+
     model = col.models.by_name("Encountered Kanji Model")
     note = col.new_note(model)
     note.fields = []
