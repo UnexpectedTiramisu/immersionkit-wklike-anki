@@ -1,9 +1,11 @@
 import aqt
-import os
 
 from typing import Optional
 from types import ModuleType
 from importlib import import_module
+
+from .addon_logging import log_action
+from .state import config
 
 AWESOMETTS_ADDON_ID = "1436550454"
 
@@ -22,10 +24,13 @@ def find_addon_by_name(addon_name: str) -> Optional[ModuleType]:
 
     return None
 
-awesometts_addon = find_addon_by_name(AWESOMETTS_ADDON_ID).awesometts
+awesometts_module = find_addon_by_name(AWESOMETTS_ADDON_ID)
+awesometts_addon = getattr(awesometts_module, "awesometts", None)
 
 def get_available_presets():
     """Get all available AwesomeTTS presets"""
+    if awesometts_addon is None:
+        return {}
     return awesometts_addon.config['presets']
 
 def list_preset_names():
@@ -43,6 +48,14 @@ def generate_tts_with_preset(note, text, destination_field_name=None):
         preset_name: Name of the preset to use
         destination_field_name: Optional field name to append the audio tag to
     """
+    if not config.get("auto_generate_tts", True):
+        log_action("[TTS] Skipped generation because auto_generate_tts is disabled")
+        return
+
+    if awesometts_addon is None:
+        log_action("[TTS] Skipped generation because AwesomeTTS is not installed")
+        return
+
     from aqt import mw
     col = mw.col
     if col is None:

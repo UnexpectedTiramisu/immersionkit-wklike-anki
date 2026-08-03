@@ -101,4 +101,15 @@ def setup_menu(mw):
     action_auto_mnemonic.triggered.connect(toggle_auto_mnemonic)
     menu.addAction(action_auto_mnemonic)
 
-    mw.form.menuTools.addMenu(menu)
+    action_auto_generate_tts = QAction("Auto generate TTS", mw)
+    action_auto_generate_tts.setCheckable(True)
+    action_auto_generate_tts.setChecked(config.get("auto_generate_tts", True))
+
+    def toggle_auto_generate_tts():
+        config.set("auto_generate_tts", action_auto_generate_tts.isChecked())
+        log_action(f"[CONFIG] Auto generate TTS set to {action_auto_generate_tts.isChecked()}")
+
+    action_auto_generate_tts.triggered.connect(toggle_auto_generate_tts)
+    menu.addAction(action_auto_generate_tts)
+
+    mw.form.menubar.addMenu(menu)

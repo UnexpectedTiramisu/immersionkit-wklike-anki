@@ -7,7 +7,8 @@ class AddonConfig:
         self.default_config = {
             'mode': 'client',
             'wk_level': 1,
-            'auto_mnemonic_generation': True
+            'auto_mnemonic_generation': True,
+            'auto_generate_tts': True
         }
         self._config = None
         self.load()
