@@ -218,7 +218,7 @@ def create_kanji_card(kanji_char, col):
     return True
 
 
-def create_word_card(word, kana, kanji_chars, original_meaning, source, col, suspend=False, tag=None):
+def create_word_card(word, kana, kanji_chars, original_meaning, source, context, col, suspend=False, tag=None):
     """Create a new Anki card using the Encountered Word Model."""
     if card_exists(col, "Encountered Word Model", "word", word):
         log_action(f"[SKIP] Word card for '{word}' already exists.")
@@ -258,7 +258,7 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, col, sus
         ", ".join(kanji_chars),
         kanji_names_str,
         "",
-        "",
+        context, # context sentecnes
         "",
         "",
         source,

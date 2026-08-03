@@ -80,6 +80,9 @@ def process_queued_notes():
 
             kanji_only = get_kanji_chars(kanji_field)
 
+            # supplementary information
+            context = note["Context"]
+
             suspend = False
             max_level = 0
             for char in kanji_only:
@@ -100,6 +103,7 @@ def process_queued_notes():
                 list(kanji_only),
                 meaning_field,
                 word_source,
+                context,
                 col,
                 suspend=suspend,
                 tag=tag,
