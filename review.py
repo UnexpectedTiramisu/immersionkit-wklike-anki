@@ -1,5 +1,7 @@
+from anki.notes import Note
 from aqt import gui_hooks
 
+from .wk import is_note_available_for_current_level
 from .addon_logging import log_action
 
 
@@ -23,13 +25,23 @@ def setup_review_hook():
             col = reviewer.mw.col
             vocab_notes = col.find_notes(f'deck:"Encountered::Vocabulary" kanji:*{kanji}*')
 
-            # todo cannot unsuspend bsaed on one kanji passing learn stage, if more than one kanji was present - remove tag and check for no more kanji tags
+            required_tag = f"requires_kanji_{kanji}"
+
             for nid in vocab_notes:
-                note = col.get_note(nid)
-                for card in note.cards():
-                    if card.queue == -1:
-                        card.queue = 0
-                        card.flush()
-                        log_action(f"[UNSUSPEND] Unsuspended vocabulary card containing kanji {kanji}")
+                vocab_note: Note = col.get_note(nid)
+                if required_tag not in vocab_note.tags:
+                    continue
+
+                vocab_note.tags.remove(f"requires_kanji_{kanji}")
+                vocab_note.flush()
+
+                # if the card has an unmet wk unlock requirement, we also do not unsuspend
+                if not is_note_available_for_current_level(vocab_note.tags):
+                    continue
+
+                if not any(tag.startswith("requires_kanji_") for tag in vocab_note.tags):
+                    print("[DEBUG] Vocab card has no more kanji requirements, unsuspending.")
+                    reviewer.mw.col.sched.unsuspend_cards([card.id for card in vocab_note.cards()])
+                    log_action(f"[UNSUSPEND] Unsuspended vocabulary card containing kanji {kanji}")
 
     gui_hooks.reviewer_did_answer_card.append(on_card_reviewed)

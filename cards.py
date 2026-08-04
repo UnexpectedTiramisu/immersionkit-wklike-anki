@@ -226,7 +226,7 @@ def create_kanji_card(kanji_char, col):
     return True
 
 
-def create_word_card(word, kana, kanji_chars, original_meaning, source, context, col, suspend=False, tag=None):
+def create_word_card(word, kana, kanji_chars, original_meaning, source, context, col, suspend=False, tags=None):
     """Create a new Anki card using the Encountered Word Model."""
     if card_exists(col, "Encountered Word Model", "word", word):
         log_action(f"[SKIP] Word card for '{word}' already exists.")
@@ -284,8 +284,8 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, context,
             card.queue = -1
             card.flush()
 
-    if tag:
-        note.add_tag(tag)
+    if tags:
+        for x in tags: note.add_tag(x)
 
     log_action(f"[ADD] Word card: {fields} {'(suspended)' if suspend else ''}")
     generate_tts_with_preset(note, kana, "audio")

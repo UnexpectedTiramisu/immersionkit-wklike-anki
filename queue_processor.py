@@ -83,20 +83,29 @@ def process_queued_notes():
             # supplementary information
             context = note["Context"]
 
-            suspend = False
+            suspend_for_wk_level = False
+            suspend_due_to_unknown_kanji = False
+
+            tags = []
+
             max_level = 0
             for char in kanji_only:
                 if should_create_kanji_card(char):
+                    suspend_due_to_unknown_kanji = True
+                    tags.append(f"requires_kanji_{char}")
                     if create_kanji_card(char, col):
                         new_kanji.append(char)
                         print(f"[DEBUG] Kanji {char} created.")
                 else:
                     level = get_kanji_level(char)
                     if level and level > get_wk_level():
-                        suspend = True
+                        suspend_for_wk_level = True
                         max_level = max(max_level, level)
 
-            tag = f"unlock_at_wk_{max_level}" if suspend else None
+            if suspend_for_wk_level: tags.append(f"unlock_at_wk_{max_level}")
+
+            suspend = suspend_for_wk_level or suspend_due_to_unknown_kanji
+
             create_word_card(
                 kanji_field,
                 kana_field,
@@ -106,7 +115,7 @@ def process_queued_notes():
                 context,
                 col,
                 suspend=suspend,
-                tag=tag,
+                tags=tags,
             )
 
             if source_deck == "Encountered::Staging" and not preserve_original:
