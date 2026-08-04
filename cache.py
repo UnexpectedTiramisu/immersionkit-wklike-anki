@@ -1,5 +1,5 @@
 import os
-from typing import Any, Optional
+from typing import Any, Optional, overload, Union
 
 from .paths import (
     CUSTOM_READING_MNEMONICS_PATH,
@@ -15,6 +15,9 @@ class ResourceCache:
     def __init__(self) -> None:
         self._known_kanji: Optional[dict[str, Any]] = None
         self._radicals_db: Optional[dict[str, list[str]]] = None
+        self._radicals_by_id: Optional[dict[str, dict[str, Any]]] = None
+        self._radicals_by_image_filename: Optional[dict[str, dict[str, Any]]] = None
+        self._radicals_perceptual_hashes: Optional[dict[str, Any]] = None
         self._prompt_template: Optional[str] = None
         self._system_prompt: Optional[str] = None
         self._custom_reading_mnemonics: Optional[dict[str, Any]] = None
@@ -35,30 +38,131 @@ class ResourceCache:
 
         return self._known_kanji
 
-    def radicals_db(self) -> dict[str, list[str]]:
-        if self._radicals_db is not None:
-            return self._radicals_db
+    def _load_radicals(self) -> None:
+        if (
+            self._radicals_db is not None
+            and self._radicals_by_id is not None
+            and self._radicals_by_image_filename is not None
+        ):
+            return
+
+        self._radicals_db = {}
+        self._radicals_by_id = {}
+        self._radicals_by_image_filename = {}
 
         if not os.path.exists(RADICALS_YAML_PATH):
             print(f"[DEBUG] Radicals file not found at {RADICALS_YAML_PATH}")
-            self._radicals_db = {}
-            return self._radicals_db
+            return
 
         with open(RADICALS_YAML_PATH, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
 
-        db: dict[str, list[str]] = {}
-        for entry in data.values():
-            db[entry["word"]] = entry["meanings"]
+        for radical_id, entry in data.items():
+            self._radicals_by_id[str(radical_id)] = entry
 
-        self._radicals_db = db
-        return db
+            word = entry.get("word")
+            if word:
+                self._radicals_db[word] = entry["meanings"]
 
+            image_filename = entry.get("image_filename")
+            if image_filename:
+                self._radicals_by_image_filename[image_filename] = entry
+                self._radicals_by_image_filename[f"{image_filename}.png"] = entry
+
+    def radicals_db(self) -> dict[str, list[str]]:
+        if self._radicals_db is not None:
+            return self._radicals_db
+
+        self._load_radicals()
+        return self._radicals_db
+
+    def radical_entry(self, radical_id: Union[str, int]) -> Optional[dict[str, Any]]:
+        self._load_radicals()
+        return self._radicals_by_id.get(str(radical_id)) if self._radicals_by_id else None
+
+    def radical_entries(self) -> dict[str, dict[str, Any]]:
+        self._load_radicals()
+        return self._radicals_by_id or {}
+
+    def radicals_perceptual_hashes(self) -> Optional[dict[str, Any]]:
+        return self._radicals_perceptual_hashes
+
+    def set_radicals_perceptual_hashes(self, hashes: dict[str, Any]) -> None:
+        self._radicals_perceptual_hashes = hashes
+
+    @overload
     def radical_name(self, char: str) -> str:
-        meanings = self.radicals_db().get(char)
+        ...
+
+    @overload
+    def radical_name(self, *, radical_id: Union[str, int]) -> str:
+        ...
+
+    @overload
+    def radical_name(self, *, image_filename: str) -> str:
+        ...
+
+    def radical_name(
+        self,
+        char: Optional[str] = None,
+        *,
+        radical_id: Union[str, int, None] = None,
+        image_filename: Optional[str] = None,
+    ) -> str:
+        lookups = [char is not None, radical_id is not None, image_filename is not None]
+        if sum(lookups) != 1:
+            raise ValueError("Provide exactly one of char, radical_id, or image_filename")
+
+        self._load_radicals()
+
+        meanings: Optional[list[str]] = None
+        if char is not None:
+            meanings = self.radicals_db().get(char)
+        elif radical_id is not None:
+            entry = self._radicals_by_id.get(str(radical_id)) if self._radicals_by_id else None
+            meanings = entry.get("meanings") if entry else None
+        elif image_filename is not None:
+            normalized_image_filename = os.path.splitext(os.path.basename(image_filename))[0]
+            entry = (
+                self._radicals_by_image_filename.get(normalized_image_filename)
+                if self._radicals_by_image_filename
+                else None
+            )
+            meanings = entry.get("meanings") if entry else None
+
         if meanings:
             return meanings[0]
         return "?"
+
+    @overload
+    def radical_image_path(self, image_filename: str) -> str:
+        ...
+
+    @overload
+    def radical_image_path(self, *, radical_id: Union[str, int]) -> Optional[str]:
+        ...
+
+    def radical_image_path(
+        self,
+        image_filename: Optional[str] = None,
+        *,
+        radical_id: Union[str, int, None] = None,
+    ) -> Optional[str]:
+        if (image_filename is None) == (radical_id is None):
+            raise ValueError("Provide exactly one of image_filename or radical_id")
+
+        if radical_id is not None:
+            self._load_radicals()
+            entry = self._radicals_by_id.get(str(radical_id)) if self._radicals_by_id else None
+            image_filename = entry.get("image_filename") if entry else None
+            if not image_filename:
+                return None
+
+        filename = os.path.basename(image_filename)
+        if not filename.endswith(".png"):
+            filename = f"{filename}.png"
+
+        return os.path.join(os.path.dirname(RADICALS_YAML_PATH), "images", filename)
 
     def prompt_template(self) -> str:
         if self._prompt_template is None:
@@ -87,6 +191,9 @@ class ResourceCache:
     def clear(self) -> None:
         self._known_kanji = None
         self._radicals_db = None
+        self._radicals_by_id = None
+        self._radicals_by_image_filename = None
+        self._radicals_perceptual_hashes = None
         self._prompt_template = None
         self._system_prompt = None
         self._custom_reading_mnemonics = None
