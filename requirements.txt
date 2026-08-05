@@ -4,3 +4,4 @@ ruamel.yaml
 jamdict
 pillow
 ImageHash
+svgpathtools

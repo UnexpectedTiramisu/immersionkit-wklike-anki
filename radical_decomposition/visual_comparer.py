@@ -156,17 +156,28 @@ def get_perceptual_hash(*, radical_id: Union[str, int]):
     ...
 
 
-def get_perceptual_hash(character: Optional[str] = None, *, radical_id: Union[str, int, None] = None):
+@overload
+def get_perceptual_hash(*, canvas: Image.Image):
+    ...
+
+
+def get_perceptual_hash(
+    character: Optional[str] = None,
+    *,
+    radical_id: Union[str, int, None] = None,
+    canvas: Optional[Image.Image] = None,
+):
     # call render_char_to_canvas for the given character
     # call imagehash.phash() on the canvas retrieved from it
     # return the perc hash
-    if (character is None) == (radical_id is None):
-        raise ValueError("Provide exactly one of character or radical_id")
+    if sum(value is not None for value in (character, radical_id, canvas)) != 1:
+        raise ValueError("Provide exactly one of character, radical_id, or canvas")
 
-    if radical_id is not None:
-        canvas = render_radical_id(radical_id)
-    else:
-        canvas = render_char_to_canvas(character)
+    if canvas is None:
+        if radical_id is not None:
+            canvas = render_radical_id(radical_id)
+        else:
+            canvas = render_char_to_canvas(character)
 
     return imagehash.phash(canvas)
 
@@ -188,7 +199,17 @@ def build_reference_hash_db():
     resource_cache.set_radicals_perceptual_hashes(reference_hashes)
     return reference_hashes
 
-def best_matches(char, limit=5):
+@overload
+def best_matches(char: str, limit=5):
+    ...
+
+
+@overload
+def best_matches(*, canvas: Image.Image, limit=5):
+    ...
+
+
+def best_matches(char: Optional[str] = None, limit=5, *, canvas: Optional[Image.Image] = None):
     # get_perceptual_hash for char
     # for all reference_hashes in cache, compare distance
     # sort
@@ -200,7 +221,13 @@ def best_matches(char, limit=5):
     if limit < 1:
         return []
 
-    character_hash = get_perceptual_hash(char)
+    if (char is None) == (canvas is None):
+        raise ValueError("Provide exactly one of char or canvas")
+
+    if canvas is not None:
+        character_hash = get_perceptual_hash(canvas=canvas)
+    else:
+        character_hash = get_perceptual_hash(char)
     reference_hashes = resource_cache.radicals_perceptual_hashes()
     if reference_hashes is None:
         reference_hashes = build_reference_hash_db()

@@ -80,6 +80,17 @@ class ResourceCache:
         self._load_radicals()
         return self._radicals_by_id.get(str(radical_id)) if self._radicals_by_id else None
 
+    def radical_id_for_char(self, char: str) -> Optional[int]:
+        self._load_radicals()
+        if not self._radicals_by_id:
+            return None
+
+        for radical_id, entry in self._radicals_by_id.items():
+            if entry.get("word") == char:
+                return int(radical_id)
+
+        return None
+
     def radical_entries(self) -> dict[str, dict[str, Any]]:
         self._load_radicals()
         return self._radicals_by_id or {}
