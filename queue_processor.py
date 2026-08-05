@@ -3,6 +3,7 @@ import aqt
 from .addon_logging import log_action
 from .cards import create_kanji_card, create_word_card, get_kanji_level, should_create_kanji_card
 from .state import get_wk_level, notes_to_process
+from .tag_config import get_anki_tag, requires_kanji_tag, source_staging_tag, unlock_at_wk_tag
 from .utils import get_kanji_chars
 
 
@@ -42,7 +43,8 @@ def process_queued_notes():
         source_deck = note_info["deck"]
         preserve_original = note_info.get("preserve_original", False)
 
-        query = 'deck:"Encountered::Staging"'
+        processed_tag = get_anki_tag("processed")
+        query = f'deck:"Encountered::Staging" -tag:{processed_tag}'
         for field, value in note_info["fields"].items():
             if value and value != "" and len(value) < 32:
                 query += f' {field}:"{value}"'
@@ -51,6 +53,9 @@ def process_queued_notes():
         print(f"[DEBUG] Query: {query}, note_ids: {note_ids}")
         for nid in note_ids:
             note = col.get_note(nid)
+            if processed_tag in note.tags:
+                continue
+
             kanji_field = ""
             kana_field = ""
             meaning_field = ""
@@ -86,14 +91,15 @@ def process_queued_notes():
             suspend_for_wk_level = False
             suspend_due_to_unknown_kanji = False
 
-            tags = []
+            source_tag = source_staging_tag(nid)
+            tags = [source_tag]
 
             max_level = 0
             for char in kanji_only:
                 if should_create_kanji_card(char):
                     suspend_due_to_unknown_kanji = True
-                    tags.append(f"requires_kanji_{char}")
-                    if create_kanji_card(char, col):
+                    tags.append(requires_kanji_tag(char))
+                    if create_kanji_card(char, col, tags=[source_tag]):
                         new_kanji.append(char)
                         print(f"[DEBUG] Kanji {char} created.")
                 else:
@@ -102,7 +108,7 @@ def process_queued_notes():
                         suspend_for_wk_level = True
                         max_level = max(max_level, level)
 
-            if suspend_for_wk_level: tags.append(f"unlock_at_wk_{max_level}")
+            if suspend_for_wk_level: tags.append(unlock_at_wk_tag(max_level))
 
             suspend = suspend_for_wk_level or suspend_due_to_unknown_kanji
 
@@ -118,10 +124,13 @@ def process_queued_notes():
                 tags=tags,
             )
 
-            if source_deck == "Encountered::Staging" and not preserve_original:
-                log_action(f"[DELETE] Staging note: {kanji_field} / {kana_field} the note has the following id: {nid}")
-                col.remove_notes([nid])
-            else:
-                log_action(f"[INFO] Staging note: {kanji_field} not deleted. preserve_original = {preserve_original}")
+            # todo now that cards are no longer deleted from staging, preserve original is ignored
+            # todo remove the preserve original option
+            #if source_deck == "Encountered::Staging":
+            note.add_tag(processed_tag)
+            note.flush()
+            log_action(f"[PROCESSED] Staging note: {kanji_field} / {kana_field} the note has the following id: {nid}")
+            #else:
+            #    log_action(f"[INFO] Source note: {kanji_field} not marked. preserve_original = {preserve_original}")
 
             print("I am HERE")

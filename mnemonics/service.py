@@ -5,6 +5,7 @@ import aqt
 from ..addon_logging import log_action
 from ..cache import resource_cache
 from ..llm_handler import get_reading_and_meaning_mnemonic
+from ..tag_config import get_anki_tag
 from ..utils import kata_to_hira
 
 
@@ -17,7 +18,7 @@ def find_kanji_notes_with_generatable_mnemonics():
     query = (
         'deck:"Encountered::Kanji" '
         "(reading_mnemonic: OR meaning_mnemonic:) "
-        "-tag:autocard_mnemonic_failed"
+        f"-tag:{get_anki_tag('mnemonic_failed')}"
     )
 
     print(f"[DEBUG] Query: {query}")
@@ -60,6 +61,7 @@ def process_kanji_cards_for_mnemonics(note_ids: list[int] | None = None):
         except Exception as e:
             log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
             traceback.print_exc()
-            note.add_tag("autocard_mnemonic_failed")
+            note.add_tag(get_anki_tag("mnemonic_failed"))
+            note.flush()
 
     return note_ids

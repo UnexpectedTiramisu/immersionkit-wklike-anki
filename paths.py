@@ -17,6 +17,7 @@ KANJI_YAML_PATH = os.path.abspath(os.path.join(ADDON_DIR, "..", "wanikani", "kan
 RADICALS_YAML_PATH = os.path.abspath(os.path.join(ADDON_DIR, "..", "wanikani", "radicals.yaml"))
 LOGFILE_PATH = os.path.join(ADDON_DIR, "addon.log")
 CONFIG_PATH = os.path.join(ADDON_DIR, "addon_config.yaml")
+TAG_CONFIG_PATH = os.path.join(ADDON_DIR, "config.yaml")
 CUSTOM_READING_MNEMONICS_PATH = os.path.join(ADDON_DIR, "custom_reading_mnemonics.yaml")
 LLM_PROMPT_TEMPLATE_PATH = os.path.join(ADDON_DIR, "llm_config", "llm_prompt_template.md")
 LLM_SYSTEM_PROMPT_PATH = os.path.join(ADDON_DIR, "llm_config", "llm_system_prompt.md")

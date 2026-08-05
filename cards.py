@@ -133,15 +133,24 @@ def get_kanji_level(char):
     return None
 
 
-def create_kanji_card(kanji_char, col):
-    """
-    Create a new Anki card for the given kanji character using the
-    Encountered Kanji Model.
-    """
-    if card_exists(col, "Encountered Kanji Model", "kanji", kanji_char, subdeck_specifier="::Kanji"):
-        log_action(f"[SKIP] Kanji card for '{kanji_char}' already exists.")
-        return False
+def _set_note_fields(note, fields):
+    note.fields = []
+    for value in fields:
+        note.fields.append(value)
 
+
+def _add_tags(note, tags):
+    if not tags:
+        return
+
+    for tag in tags:
+        note.add_tag(tag)
+
+
+def _build_kanji_fields(kanji_char):
+    """
+    Build field values for an Encountered Kanji Model note.
+    """
     jam = Jamdict()
     k_result = jam.lookup(kanji_char)
     k_entry = None
@@ -152,7 +161,7 @@ def create_kanji_card(kanji_char, col):
                 break
     if not k_entry:
         log_action(f"[WARN] No jamdict entry for kanji: {kanji_char}")
-        return False
+        return None
 
     meanings_val = k_entry.meanings(english_only=True) if callable(k_entry.meanings) else k_entry.meanings
     meanings = "; ".join(str(m) for m in meanings_val) if meanings_val else ""
@@ -194,7 +203,7 @@ def create_kanji_card(kanji_char, col):
     radicals = ', '.join([str(s) for s in radicals])
     radical_names = ', '.join([str(s) for s in radical_names])
 
-    fields = [
+    return [
         kanji_char,
         meanings,
         reading_on,
@@ -208,22 +217,43 @@ def create_kanji_card(kanji_char, col):
         "",
     ]
 
+
+def create_kanji_card(kanji_char, col, tags=None, update_note=None):
+    """
+    Create or update an Anki card for the given kanji character using the
+    Encountered Kanji Model. When update_note is provided, no new note is
+    created; the existing note is refreshed with newly generated fields.
+    """
+    if update_note is None and card_exists(col, "Encountered Kanji Model", "kanji", kanji_char, subdeck_specifier="::Kanji"):
+        log_action(f"[SKIP] Kanji card for '{kanji_char}' already exists.")
+        return False
+
+    fields = _build_kanji_fields(kanji_char)
+    if fields is None:
+        return False
+
     print("kanji card data: ", fields)
 
-    model = col.models.by_name("Encountered Kanji Model")
-    note = col.new_note(model)
-    note.fields = []
-    for value in fields:
-        note.fields.append(value)
+    if update_note is None:
+        model = col.models.by_name("Encountered Kanji Model")
+        note = col.new_note(model)
+        _set_note_fields(note, fields)
+        _add_tags(note, tags)
 
-    deck = col.decks.by_name("Encountered::Kanji")
-    col.add_note(note, deck["id"])
-    log_action(f"[ADD] Kanji card: {fields}")
+        deck = col.decks.by_name("Encountered::Kanji")
+        col.add_note(note, deck["id"])
+        log_action(f"[ADD] Kanji card: {fields}")
+    else:
+        note = update_note
+        _set_note_fields(note, fields)
+        _add_tags(note, tags)
+        note.flush()
+        log_action(f"[UPDATE] Kanji card: {fields}")
 
-    reading_for_tts = reading_on if reading_on else reading_kun
+    reading_for_tts = fields[2] if fields[2] else fields[3]
     generate_tts_with_preset(note, reading_for_tts, "audio")
 
-    return True
+    return note
 
 
 def create_word_card(word, kana, kanji_chars, original_meaning, source, context, col, suspend=False, tags=None):
@@ -272,9 +302,8 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, context,
         source,
     ]
 
-    note.fields = []
-    for value in fields:
-        note.fields.append(value)
+    _set_note_fields(note, fields)
+    _add_tags(note, tags)
 
     deck = col.decks.by_name("Encountered::Vocabulary")
     col.add_note(note, deck["id"])
@@ -284,13 +313,10 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, context,
             card.queue = -1
             card.flush()
 
-    if tags:
-        for x in tags: note.add_tag(x)
-
     log_action(f"[ADD] Word card: {fields} {'(suspended)' if suspend else ''}")
     generate_tts_with_preset(note, kana, "audio")
 
-    return True
+    return note
 
 
 def delete_note(note):
