@@ -1,4 +1,5 @@
 import os
+from io import StringIO
 from typing import Any, Optional, overload, Union
 
 from ruamel.yaml import YAML
@@ -12,6 +13,7 @@ from .paths import (
 )
 
 yaml = YAML(typ="safe")
+yaml.default_flow_style = False
 
 class ResourceCache:
     def __init__(self) -> None:
@@ -200,6 +202,32 @@ class ResourceCache:
         with open(CUSTOM_READING_MNEMONICS_PATH, "r", encoding="utf-8") as f:
             self._custom_reading_mnemonics = yaml.load(f) or {}
         return self._custom_reading_mnemonics
+
+    def set_custom_reading_mnemonic(self, reading: str, english_word: str, homophone_part: str) -> None:
+        custom_mnemonics = self.custom_reading_mnemonics()
+        replace_existing = reading in custom_mnemonics
+        entry = {
+            "english_word": english_word,
+            "homophone_part": homophone_part,
+        }
+        custom_mnemonics[reading] = entry
+
+        if replace_existing:
+            with open(CUSTOM_READING_MNEMONICS_PATH, "w", encoding="utf-8") as f:
+                yaml.dump(custom_mnemonics, f)
+        else:
+            stream = StringIO()
+            yaml.dump({reading: entry}, stream)
+
+            with open(CUSTOM_READING_MNEMONICS_PATH, "a+", encoding="utf-8") as f:
+                f.seek(0, os.SEEK_END)
+                if f.tell() > 0:
+                    f.seek(f.tell() - 1)
+                    if f.read(1) != "\n":
+                        f.write("\n")
+                f.write(stream.getvalue())
+
+        self._custom_reading_mnemonics = custom_mnemonics
 
     def clear(self) -> None:
         self._known_kanji = None

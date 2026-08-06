@@ -7,6 +7,15 @@ from .cache import resource_cache
 
 MODEL = "google/gemma-4-31b"
 
+
+class MissingReadingHomophoneError(Exception):
+    pass
+
+
+class HomophoneSetupCancelled(Exception):
+    pass
+
+
 def load_system_prompt():
     return resource_cache.system_prompt()
 
@@ -54,7 +63,28 @@ def get_api_response(payload):
         subprocess.run(["lms", "server", "start"])
 
 
-def find_reading_homophone(reading, kanji_data):
+def extract_message_content(llm_response):
+    for output_entry in llm_response.get("output", []):
+        if output_entry.get("type") == "message":
+            return output_entry.get("content", "")
+
+    raise ValueError("LLM response did not contain a message output")
+
+
+def parse_mnemonic_response(content):
+    match = re.search(
+        r"^meaning_mnemonic:\s*(?P<meaning>.*?)\s*^reading_mnemonic:\s*(?P<reading>.*)\s*$",
+        content,
+        flags=re.DOTALL | re.MULTILINE,
+    )
+
+    if not match:
+        raise ValueError(f"Could not parse mnemonic response content: {content}")
+
+    return match.group("meaning").strip(), match.group("reading").strip()
+
+
+def find_reading_homophone(reading, kanji_data, interactive=False):
     # First check custom reading mnemonics
     custom_mnemonics = resource_cache.custom_reading_mnemonics()
     if reading in custom_mnemonics:
@@ -95,7 +125,15 @@ def find_reading_homophone(reading, kanji_data):
                         'reading_parts': reading_parts
                     }
 
-    return False
+    if not interactive:
+        return False
+
+    from .anki_ui.homophone_setup import HomophoneDialogCancelled, define_custom_homophone
+
+    try:
+        return define_custom_homophone(reading)
+    except HomophoneDialogCancelled:
+        raise HomophoneSetupCancelled()
 
 def format_mnemonics(mnemonics):
     formatted_mnemonics = []
@@ -139,13 +177,13 @@ def tag_mnemonic_contents(mnemonic_str, search_term, tag, trailing_char_count=0,
 
     return mnemonic_str
 
-def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data):
+def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data, interactive=False):
     print(f"Generating meaning mnemonics for {meaning} using radicals {radicals}")
 
     if '?' in radicals:
         raise Exception(f"Cannot generate mnemonic for unknown radical (?).")
 
-    homophone_result = find_reading_homophone(reading, kanji_data)
+    homophone_result = find_reading_homophone(reading, kanji_data, interactive=interactive)
     if homophone_result:
         # kanji = homophone_result['kanji']
         reading_parts = homophone_result['reading_parts']
@@ -153,17 +191,19 @@ def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data):
     else:
         # kanji = ''
         reading_homophone = ''
-        raise Exception(f"Reading {reading} not found in kanji data")
+        raise MissingReadingHomophoneError(f"Reading {reading} not found in kanji data")
 
     # Generate meaning mnemonic with retry logic
-    max_attempts = 10
+    max_attempts = 2
     meaning_response = None
 
     for attempt in range(max_attempts):
         try:
             llm_response = get_llm_meaning_reading_mnemonic(meaning, radicals, reading, reading_homophone)
             print(f"LLM response: {llm_response}")
-            return "", ""
+            parseable_output = extract_message_content(llm_response)
+            print(f"Parseable content: {parseable_output}")
+            return parse_mnemonic_response(parseable_output)
         except Exception as e:
             print(f"Attempt {attempt + 1} failed: {e}")
             if attempt < max_attempts - 1:

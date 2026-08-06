@@ -5,11 +5,12 @@ import aqt
 
 from ..addon_logging import log_action
 from ..cache import resource_cache
-from ..llm_handler import get_reading_and_meaning_mnemonic
+from ..llm_handler import HomophoneSetupCancelled, get_reading_and_meaning_mnemonic
 from ..mnemonics.service import process_kanji_cards_for_mnemonics
 from ..queue_processor import process_queued_notes
 from ..state import notes_to_process
 from ..system_ui.notifications import send_notification
+from ..tag_config import get_anki_tag
 from ..utils import kata_to_hira
 from .radical_assignment_dialog import open_radical_assignment_dialog
 
@@ -180,10 +181,12 @@ def setup_browser_menu(browser: aqt.browser.Browser):
                         edited_radicals,
                         edited_reading,
                         resource_cache.known_kanji(),
+                        interactive=True,
                     )
 
                     note["meaning_mnemonic"] = meaning_mnemonic
                     note["reading_mnemonic"] = reading_mnemonic
+                    note.remove_tag(get_anki_tag("requires_manual_homophone_config"))
                     browser.mw.col.update_note(note)
 
                     aqt.mw.taskman.run_on_main(browser.model.reset)
@@ -192,7 +195,12 @@ def setup_browser_menu(browser: aqt.browser.Browser):
 
                     kanji = note["kanji"] if "kanji" in note else ""
                     send_notification("Mnemonic Generation Complete", f"Generated mnemonics for kanji: {kanji}")
+                except HomophoneSetupCancelled:
+                    log_action(f"[INFO] Mnemonic generation cancelled for note: {note.id}")
                 except Exception as e:
+                    if edited_reading in resource_cache.custom_reading_mnemonics():
+                        note.remove_tag(get_anki_tag("requires_manual_homophone_config"))
+                        browser.mw.col.update_note(note)
                     log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
                     traceback.print_exc()
                     from aqt.utils import showWarning

@@ -1,10 +1,11 @@
 import traceback
+from typing import Optional
 
 import aqt
 
 from ..addon_logging import log_action
 from ..cache import resource_cache
-from ..llm_handler import get_reading_and_meaning_mnemonic
+from ..llm_handler import MissingReadingHomophoneError, get_reading_and_meaning_mnemonic
 from ..tag_config import get_anki_tag
 from ..utils import kata_to_hira
 
@@ -25,7 +26,7 @@ def find_kanji_notes_with_generatable_mnemonics():
     return col.find_notes(query)
 
 
-def process_kanji_cards_for_mnemonics(note_ids: list[int] | None = None):
+def process_kanji_cards_for_mnemonics(note_ids: Optional[list[int]] = None):
     col = aqt.mw.col
     if not col:
         log_action("[ERROR] Collection not found in process_kanji_cards_for_mnemonics, skipping.")
@@ -55,9 +56,15 @@ def process_kanji_cards_for_mnemonics(note_ids: list[int] | None = None):
 
             note["meaning_mnemonic"] = meaning_mnemonic
             note["reading_mnemonic"] = reading_mnemonic
+            note.remove_tag(get_anki_tag("requires_manual_homophone_config"))
+            note.remove_tag(get_anki_tag("mnemonic_failed"))
 
             col.update_note(note)
             log_action(f"[INFO] Mnemonics for note: {note.id} generated.")
+        except MissingReadingHomophoneError as e:
+            log_action(f"[INFO] Missing reading homophone for note: {note.id}, error: {e}")
+            note.add_tag(get_anki_tag("requires_manual_homophone_config"))
+            note.flush()
         except Exception as e:
             log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
             traceback.print_exc()
