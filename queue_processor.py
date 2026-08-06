@@ -44,7 +44,8 @@ def process_queued_notes():
         preserve_original = note_info.get("preserve_original", False)
 
         processed_tag = get_anki_tag("processed")
-        query = f'deck:"Encountered::Staging" -tag:{processed_tag}'
+        manual_radical_assignment_tag = get_anki_tag("requires_manual_radical_assignment")
+        query = f'deck:"Encountered::Staging" -tag:{processed_tag} -tag:{manual_radical_assignment_tag}'
         for field, value in note_info["fields"].items():
             if value and value != "" and len(value) < 32:
                 query += f' {field}:"{value}"'
@@ -54,6 +55,8 @@ def process_queued_notes():
         for nid in note_ids:
             note = col.get_note(nid)
             if processed_tag in note.tags:
+                continue
+            if manual_radical_assignment_tag in note.tags:
                 continue
 
             kanji_field = ""
