@@ -9,6 +9,7 @@ DEFAULT_ANKI_TAGS = {
     "processed": "aa_processed",
     "source_staging": "aa_source_staging_{note_id}",
     "requires_kanji": "requires_kanji_{kanji}",
+    "requires_manual_radical_assignment": "requires_manual_radical_assignment",
     "unlock_at_wk": "unlock_at_wk_{level}",
     "mnemonic_failed": "autocard_mnemonic_failed",
 }

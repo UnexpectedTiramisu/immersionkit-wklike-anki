@@ -1,6 +1,8 @@
 import os
 from typing import Any, Optional, overload, Union
 
+from ruamel.yaml import YAML
+
 from .paths import (
     CUSTOM_READING_MNEMONICS_PATH,
     KANJI_YAML_PATH,
@@ -9,7 +11,7 @@ from .paths import (
     RADICALS_YAML_PATH,
 )
 
-import yaml
+yaml = YAML(typ="safe")
 
 class ResourceCache:
     def __init__(self) -> None:
@@ -33,7 +35,7 @@ class ResourceCache:
             return self._known_kanji
 
         with open(KANJI_YAML_PATH, "r", encoding="utf-8") as f:
-            self._known_kanji = yaml.safe_load(f) or {}
+            self._known_kanji = yaml.load(f) or {}
             print("[Debug] Loaded kanji data.")
 
         return self._known_kanji
@@ -55,7 +57,7 @@ class ResourceCache:
             return
 
         with open(RADICALS_YAML_PATH, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
+            data = yaml.load(f) or {}
 
         for radical_id, entry in data.items():
             self._radicals_by_id[str(radical_id)] = entry
@@ -196,7 +198,7 @@ class ResourceCache:
             return self._custom_reading_mnemonics
 
         with open(CUSTOM_READING_MNEMONICS_PATH, "r", encoding="utf-8") as f:
-            self._custom_reading_mnemonics = yaml.safe_load(f) or {}
+            self._custom_reading_mnemonics = yaml.load(f) or {}
         return self._custom_reading_mnemonics
 
     def clear(self) -> None:

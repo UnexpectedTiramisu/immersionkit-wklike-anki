@@ -10,8 +10,10 @@ from jamdict import Jamdict
 from .addon_logging import log_action
 from .cache import resource_cache
 from .most_common_reading import get_most_common_reading
+from .tag_config import get_anki_tag
 from .tts import generate_tts_with_preset
 from .radical_decomposition import decompose
+from .utils import dedupe_pairs
 
 
 SENSE_TAG_LABELS = {
@@ -167,55 +169,32 @@ def _build_kanji_fields(kanji_char):
     meanings = "; ".join(str(m) for m in meanings_val) if meanings_val else ""
     reading_on, reading_kun = get_most_common_reading(kanji_char)
 
-    def filter_redundant_components(components):
-        """Remove components that are already contained in other components."""
-        if not components:
-            return []
-
-        component_dict = {}
-        for comp in components:
-            comp_result = jam.lookup(comp)
-            if comp_result and comp_result.chars:
-                for entry in comp_result.chars:
-                    if entry.literal == comp:
-                        component_dict[comp] = entry.components if hasattr(entry, "components") else []
-                        break
-            else:
-                component_dict[comp] = []
-
-        filtered_components = []
-        for comp in components:
-            is_redundant = False
-            for other_comp in components:
-                if comp != other_comp and comp in component_dict.get(other_comp, []):
-                    print(f"[DEBUG] Removed redundant component {comp}, already contained in {other_comp}")
-                    is_redundant = True
-                    break
-            if not is_redundant:
-                filtered_components.append(comp)
-
-        return filtered_components
-
-    kanji_radical_decomposition = decompose.decompose_kanji(kanji_char)
-    # result is a list of pairs (tuple) (component, name)
-    # split into radicals and radical_names, which are lists; then spit into strings
-    radicals, radical_names = zip(*kanji_radical_decomposition)
+    kanji_radical_decomposition = decompose.decompose_kanji_with_suggestions(kanji_char)
+    radical_collection = dedupe_pairs([
+        (candidate.radical_key, candidate.radical_name)
+        for candidate in kanji_radical_decomposition.confirmed
+        if candidate.radical_key is not None and candidate.radical_name is not None
+    ])
+    radicals, radical_names = zip(*radical_collection) if radical_collection else ([], [])
     radicals = ', '.join([str(s) for s in radicals])
     radical_names = ', '.join([str(s) for s in radical_names])
 
-    return [
-        kanji_char,
-        meanings,
-        reading_on,
-        reading_kun,
-        "",
-        "",
-        radicals,
-        radical_names,
-        "",
-        "",
-        "",
-    ]
+    return (
+        [
+            kanji_char,
+            meanings,
+            reading_on,
+            reading_kun,
+            "",
+            "",
+            radicals,
+            radical_names,
+            "",
+            "",
+            "",
+        ],
+        bool(kanji_radical_decomposition.suggestions),
+    )
 
 
 def create_kanji_card(kanji_char, col, tags=None, update_note=None):
@@ -228,9 +207,13 @@ def create_kanji_card(kanji_char, col, tags=None, update_note=None):
         log_action(f"[SKIP] Kanji card for '{kanji_char}' already exists.")
         return False
 
-    fields = _build_kanji_fields(kanji_char)
-    if fields is None:
+    kanji_fields = _build_kanji_fields(kanji_char)
+    if kanji_fields is None:
         return False
+    fields, requires_manual_radical_assignment = kanji_fields
+    note_tags = list(tags) if tags else []
+    if requires_manual_radical_assignment:
+        note_tags.append(get_anki_tag("requires_manual_radical_assignment"))
 
     print("kanji card data: ", fields)
 
@@ -238,7 +221,7 @@ def create_kanji_card(kanji_char, col, tags=None, update_note=None):
         model = col.models.by_name("Encountered Kanji Model")
         note = col.new_note(model)
         _set_note_fields(note, fields)
-        _add_tags(note, tags)
+        _add_tags(note, note_tags)
 
         deck = col.decks.by_name("Encountered::Kanji")
         col.add_note(note, deck["id"])
@@ -246,7 +229,7 @@ def create_kanji_card(kanji_char, col, tags=None, update_note=None):
     else:
         note = update_note
         _set_note_fields(note, fields)
-        _add_tags(note, tags)
+        _add_tags(note, note_tags)
         note.flush()
         log_action(f"[UPDATE] Kanji card: {fields}")
 
