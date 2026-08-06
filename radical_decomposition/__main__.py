@@ -31,6 +31,7 @@ print("")
 """
 print(decompose_kanji_with_suggestions("畏"))
 print(decompose_kanji_with_suggestions("愛"))
+print(decompose_kanji_with_suggestions("囀"))
 """
 print("")
 print(decompose_kanji("務"))

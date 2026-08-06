@@ -5,6 +5,7 @@ from ..paths import CUSTOM_READING_MNEMONICS_PATH, LOGFILE_PATH
 from ..state import config, get_mode, get_wk_level, set_mode
 from ..system_ui.files import open_file
 from ..wk import change_wk_level
+from .radical_assignment_dialog import open_radical_assignment_dialog
 
 
 def setup_menu(mw):
@@ -58,6 +59,10 @@ def setup_menu(mw):
     action_custom_reading_mnemonics = QAction("Configure Custom Reading Mnemonics", mw)
     action_custom_reading_mnemonics.triggered.connect(open_custom_reading_mnemonics_file)
     menu.addAction(action_custom_reading_mnemonics)
+
+    action_radical_assignment = QAction("Review Radical Assignments", mw)
+    action_radical_assignment.triggered.connect(lambda: open_radical_assignment_dialog(parent=mw))
+    menu.addAction(action_radical_assignment)
 
     action_wk = QAction("Modify WK Level", mw)
     action_wk.triggered.connect(show_wk_level_dialog)

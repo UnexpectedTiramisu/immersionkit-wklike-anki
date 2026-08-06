@@ -11,6 +11,7 @@ from ..queue_processor import process_queued_notes
 from ..state import notes_to_process
 from ..system_ui.notifications import send_notification
 from ..utils import kata_to_hira
+from .radical_assignment_dialog import open_radical_assignment_dialog
 
 
 def setup_browser_menu(browser: aqt.browser.Browser):
@@ -71,6 +72,44 @@ def setup_browser_menu(browser: aqt.browser.Browser):
     gen_mnemonics_action.setStatusTip("Generates mnemonics for selected kanji cards")
     gen_mnemonics_action.triggered.connect(on_generate_mnemonics)
     menu.addAction(gen_mnemonics_action)
+
+    def on_review_radicals():
+        dialog = open_radical_assignment_dialog(parent=browser)
+        dialog.finished.connect(lambda _result: browser.model.reset())
+
+    review_radicals_action = aqt.qt.QAction("Review &Radical Assignments", browser.form.menubar)
+    review_radicals_action.setStatusTip("Review kanji cards tagged for manual radical assignment")
+    review_radicals_action.triggered.connect(on_review_radicals)
+    menu.addAction(review_radicals_action)
+
+    def on_review_selected_radicals():
+        selected_notes = browser.selectedNotes()
+        if not selected_notes:
+            from aqt.utils import showWarning
+
+            showWarning("Please select one kanji note first.")
+            return
+
+        if len(selected_notes) > 1:
+            from aqt.utils import showWarning
+
+            showWarning("Please select only one kanji note.")
+            return
+
+        note = browser.mw.col.get_note(selected_notes[0])
+        if "kanji" not in note:
+            from aqt.utils import showWarning
+
+            showWarning("The selected note does not have a kanji field.")
+            return
+
+        dialog = open_radical_assignment_dialog(parent=browser, note=note)
+        dialog.finished.connect(lambda _result: browser.model.reset())
+
+    review_selected_radicals_action = aqt.qt.QAction("Review Radical Assignment for &Selected Kanji", browser.form.menubar)
+    review_selected_radicals_action.setStatusTip("Open radical assignment review for one selected kanji note")
+    review_selected_radicals_action.triggered.connect(on_review_selected_radicals)
+    menu.addAction(review_selected_radicals_action)
 
     def on_generate_single_mnemonic():
         selected_notes = browser.selectedNotes()
