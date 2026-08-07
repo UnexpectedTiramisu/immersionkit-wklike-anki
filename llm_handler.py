@@ -135,13 +135,6 @@ def find_reading_homophone(reading, kanji_data, interactive=False):
     except HomophoneDialogCancelled:
         raise HomophoneSetupCancelled()
 
-def format_mnemonics(mnemonics):
-    formatted_mnemonics = []
-    for mnemonic in mnemonics:
-        formatted_mnemonics.append(f"<reading>{mnemonic}</reading>")
-    return formatted_mnemonics
-
-
 def tag_mnemonic_contents(mnemonic_str, search_term, tag, trailing_char_count=0, trailing_insert = ''):
     # Keep track of how much we've shifted the string
     offset = 0
@@ -177,11 +170,21 @@ def tag_mnemonic_contents(mnemonic_str, search_term, tag, trailing_char_count=0,
 
     return mnemonic_str
 
-def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data, interactive=False):
+def get_reading_and_meaning_mnemonic(meaning: str, radicals: list[str], reading, kanji_data, interactive=False):
     print(f"Generating meaning mnemonics for {meaning} using radicals {radicals}")
 
     if '?' in radicals:
         raise Exception(f"Cannot generate mnemonic for unknown radical (?).")
+
+    if not meaning:
+        raise ValueError("Cannot generate meaning mnemonic for empty meaning.")
+
+    radicals = [radical.strip() for radical in radicals if radical.strip()]
+    if not radicals:
+        raise ValueError("Cannot generate mnemonic without radicals.")
+
+    if "?" in radicals:
+        raise ValueError("Cannot generate mnemonic for unknown radical (?).")
 
     homophone_result = find_reading_homophone(reading, kanji_data, interactive=interactive)
     if homophone_result:
@@ -196,6 +199,7 @@ def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data, int
     # Generate meaning mnemonic with retry logic
     max_attempts = 2
     meaning_response = None
+    reading_response = None
 
     for attempt in range(max_attempts):
         try:
@@ -203,7 +207,8 @@ def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data, int
             print(f"LLM response: {llm_response}")
             parseable_output = extract_message_content(llm_response)
             print(f"Parseable content: {parseable_output}")
-            return parse_mnemonic_response(parseable_output)
+            meaning_response, reading_response = parse_mnemonic_response(parseable_output)
+            break
         except Exception as e:
             print(f"Attempt {attempt + 1} failed: {e}")
             if attempt < max_attempts - 1:
@@ -212,15 +217,14 @@ def get_reading_and_meaning_mnemonic(meaning, radicals, reading, kanji_data, int
             else:
                 raise e
 
-#    reading_response = tag_mnemonic_contents(reading_response, reading_homophone, 'reading',
-                                    #trailing_char_count=len(reading_homophone) - len(
-                                    #    homophone_result['reading_parts'][0]),
-                                    #trailing_insert=homophone_result['reading_parts'][2])
- #   reading_response = tag_mnemonic_contents(reading_response, meaning, 'kanji')
+    reading_response = tag_mnemonic_contents(reading_response, reading_homophone, 'reading',
+                                    trailing_char_count=len(reading_homophone) - len(homophone_result['reading_parts'][0]),
+                                    trailing_insert=homophone_result['reading_parts'][2])
+    reading_response = tag_mnemonic_contents(reading_response, meaning, 'kanji')
 
-  #  for radical in radicals:
-   #     meaning_response = tag_mnemonic_contents(meaning_response, radical, "radical")
+    for radical in radicals:
+        meaning_response = tag_mnemonic_contents(meaning_response, radical, "radical")
 
-    #meaning_response = tag_mnemonic_contents(meaning_response, meaning, "kanji")
+    meaning_response = tag_mnemonic_contents(meaning_response, meaning, "kanji")
 
-    #return meaning_response, reading_response
+    return meaning_response, reading_response
