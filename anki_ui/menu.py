@@ -1,5 +1,11 @@
-from aqt.qt import QAction, QDialog, QDialogButtonBox, QMenu, QSpinBox, QVBoxLayout
+from aqt.qt import QAction, QActionGroup, QDialog, QDialogButtonBox, QMenu, QSpinBox, QVBoxLayout
 
+from ..addon_config import (
+    MNEMONIC_GENERATION_ALWAYS,
+    MNEMONIC_GENERATION_LOCKED,
+    MNEMONIC_GENERATION_NEVER,
+    normalize_mnemonic_generation_mode,
+)
 from ..addon_logging import log_action
 from ..cache import resource_cache
 from ..llm_handler import HomophoneSetupCancelled, find_reading_homophone
@@ -142,16 +148,40 @@ def setup_menu(mw):
     menu.addAction(action_client)
     menu.addAction(action_server)
 
-    action_auto_mnemonic = QAction("Automatic mnemonic generation", mw)
-    action_auto_mnemonic.setCheckable(True)
-    action_auto_mnemonic.setChecked(config.get("auto_mnemonic_generation", True))
+    menu.addSeparator()
 
-    def toggle_auto_mnemonic():
-        config.set("auto_mnemonic_generation", action_auto_mnemonic.isChecked())
-        log_action(f"[CONFIG] Automatic mnemonic generation set to {action_auto_mnemonic.isChecked()}")
+    mnemonic_generation_group = QActionGroup(mw)
+    mnemonic_generation_group.setExclusive(True)
+    mnemonic_generation_mode = normalize_mnemonic_generation_mode(
+        config.get("mnemonic_generation_mode")
+    )
+    mnemonic_generation_actions = [
+        (
+            MNEMONIC_GENERATION_LOCKED,
+            QAction("Generate mnemonics only while computer is locked", mw),
+        ),
+        (
+            MNEMONIC_GENERATION_ALWAYS,
+            QAction("Generate mnemonics anytime", mw),
+        ),
+        (
+            MNEMONIC_GENERATION_NEVER,
+            QAction("Never generate mnemonics automatically", mw),
+        ),
+    ]
 
-    action_auto_mnemonic.triggered.connect(toggle_auto_mnemonic)
-    menu.addAction(action_auto_mnemonic)
+    def set_mnemonic_generation_mode(mode):
+        config.set("mnemonic_generation_mode", mode)
+        log_action(f"[CONFIG] Mnemonic generation mode set to {mode}")
+
+    for mode, action in mnemonic_generation_actions:
+        action.setCheckable(True)
+        action.setChecked(mode == mnemonic_generation_mode)
+        action.triggered.connect(lambda checked, selected_mode=mode: set_mnemonic_generation_mode(selected_mode))
+        mnemonic_generation_group.addAction(action)
+        menu.addAction(action)
+
+    menu.addSeparator()
 
     action_auto_generate_tts = QAction("Auto generate TTS", mw)
     action_auto_generate_tts.setCheckable(True)

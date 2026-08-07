@@ -1,5 +1,6 @@
 auto_generate_tts: false
 auto_mnemonic_generation: false
+mnemonic_generation_mode: always
 mode: server
 server_anki_connect_port: 8765
 server_url: 192.168.178.51

@@ -1,13 +1,31 @@
 import yaml
 import os
 
+MNEMONIC_GENERATION_ALWAYS = "always"
+MNEMONIC_GENERATION_LOCKED = "locked"
+MNEMONIC_GENERATION_NEVER = "never"
+
+MNEMONIC_GENERATION_MODES = {
+    MNEMONIC_GENERATION_ALWAYS,
+    MNEMONIC_GENERATION_LOCKED,
+    MNEMONIC_GENERATION_NEVER,
+}
+
+
+def normalize_mnemonic_generation_mode(value):
+    if value in MNEMONIC_GENERATION_MODES:
+        return value
+
+    return MNEMONIC_GENERATION_ALWAYS
+
+
 class AddonConfig:
     def __init__(self, config_path):
         self.config_path = config_path
         self.default_config = {
             'mode': 'client',
             'wk_level': 1,
-            'auto_mnemonic_generation': True,
+            'mnemonic_generation_mode': MNEMONIC_GENERATION_ALWAYS,
             'auto_generate_tts': True
         }
         self._config = None
@@ -27,6 +45,10 @@ class AddonConfig:
         for key, value in self.default_config.items():
             if key not in self._config:
                 self._config[key] = value
+
+        self._config["mnemonic_generation_mode"] = normalize_mnemonic_generation_mode(
+            self._config["mnemonic_generation_mode"]
+        )
 
         self.save()  # Save to ensure any missing defaults are written
 

@@ -15,10 +15,17 @@ DEFAULT_ANKI_TAGS = {
     "mnemonic_failed": "autocard_mnemonic_failed",
 }
 
+DEFAULT_AUTOGENERATION_EXCLUDE_TAGS = [
+    "mnemonic_failed",
+]
+
 
 def _load_config():
     if not os.path.exists(TAG_CONFIG_PATH):
-        return {"anki_tags": DEFAULT_ANKI_TAGS.copy()}
+        return {
+            "anki_tags": DEFAULT_ANKI_TAGS.copy(),
+            "autogeneration_exclude_tags": DEFAULT_AUTOGENERATION_EXCLUDE_TAGS.copy(),
+        }
 
     with open(TAG_CONFIG_PATH, "r", encoding="utf-8") as config_file:
         return yaml.safe_load(config_file) or {}
@@ -27,6 +34,17 @@ def _load_config():
 def get_anki_tag(name):
     tags = _load_config().get("anki_tags", {})
     return tags.get(name, DEFAULT_ANKI_TAGS[name])
+
+
+def get_autogeneration_exclude_tags():
+    config = _load_config()
+    configured_tags = config.get("autogeneration_exclude_tags", DEFAULT_AUTOGENERATION_EXCLUDE_TAGS)
+    anki_tags = config.get("anki_tags", {})
+
+    return [
+        anki_tags.get(tag, DEFAULT_ANKI_TAGS.get(tag, tag))
+        for tag in configured_tags
+    ]
 
 
 def format_anki_tag(name, **values):
