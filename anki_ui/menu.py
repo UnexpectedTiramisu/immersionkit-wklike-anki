@@ -1,4 +1,4 @@
-from aqt.qt import QAction, QActionGroup, QDialog, QDialogButtonBox, QMenu, QSpinBox, QVBoxLayout
+from aqt.qt import QAction, QActionGroup, QDialog, QDialogButtonBox, QKeySequence, QMenu, QSpinBox, QVBoxLayout
 
 from ..addon_config import (
     MNEMONIC_GENERATION_ALWAYS,
@@ -9,10 +9,11 @@ from ..addon_config import (
 from ..addon_logging import log_action
 from ..cache import resource_cache
 from ..llm_handler import HomophoneSetupCancelled, find_reading_homophone
+from ..mnemonics.service import is_kanji_note, mark_kanji_note_for_mnemonic_generation
 from ..paths import CUSTOM_READING_MNEMONICS_PATH, LOGFILE_PATH
 from ..state import config, get_mode, get_wk_level, set_mode
 from ..system_ui.files import open_file
-from ..tag_config import get_anki_tag
+from ..tag_config import get_anki_tag, get_keyboard_shortcut
 from ..utils import kata_to_hira
 from ..wk import change_wk_level
 from .radical_assignment_dialog import open_radical_assignment_dialog
@@ -98,6 +99,72 @@ def setup_menu(mw):
             change_wk_level(new_level)
             log_action(f"[LEVEL] Changed WK level to {new_level}")
 
+    def current_review_kanji_note():
+        if getattr(mw, "state", None) != "review":
+            return None
+
+        reviewer = getattr(mw, "reviewer", None)
+        card = getattr(reviewer, "card", None)
+        if card is None:
+            return None
+
+        note = card.note()
+        return note if is_kanji_note(note) else None
+
+    def redraw_current_review_card(note_id):
+        if getattr(mw, "state", None) != "review":
+            return
+
+        reviewer = getattr(mw, "reviewer", None)
+        card = getattr(reviewer, "card", None)
+        if reviewer is None or card is None:
+            return
+
+        current_note_id = getattr(card, "nid", None)
+        if current_note_id is None:
+            current_note_id = card.note().id
+
+        if current_note_id == note_id:
+            reviewer._redraw_current_card()
+
+    def advance_review_after_current_card_removed():
+        if getattr(mw, "state", None) != "review":
+            return
+
+        reviewer = getattr(mw, "reviewer", None)
+        if reviewer is None:
+            return
+
+        reviewer.nextCard()
+        if hasattr(mw, "fade_in_webview"):
+            mw.fade_in_webview()
+
+    def open_radical_assignment_for_context():
+        if getattr(mw, "state", None) == "review":
+            note = current_review_kanji_note()
+            if note is None:
+                from aqt.utils import showWarning
+
+                showWarning("The current review card is not a kanji card.", parent=mw)
+                return
+
+            dialog = open_radical_assignment_dialog(parent=mw, note=note)
+            dialog.accepted.connect(lambda note_id=note.id: redraw_current_review_card(note_id))
+            return
+
+        open_radical_assignment_dialog(parent=mw)
+
+    def mark_current_review_card_for_mnemonics():
+        note = current_review_kanji_note()
+        if note is None:
+            from aqt.utils import showWarning
+
+            showWarning("The current review card is not a kanji card.", parent=mw)
+            return
+
+        mark_kanji_note_for_mnemonic_generation(note)
+        advance_review_after_current_card_removed()
+
     menu = QMenu("CardAutoGen", mw)
 
     action_log = QAction("Open Logfile", mw)
@@ -109,13 +176,20 @@ def setup_menu(mw):
     menu.addAction(action_custom_reading_mnemonics)
 
     action_define_missing_homophones = QAction(missing_homophone_action_text(), mw)
+    action_define_missing_homophones.setShortcut(QKeySequence(get_keyboard_shortcut("define_missing_homophones")))
     action_define_missing_homophones.triggered.connect(define_missing_homophones)
     menu.addAction(action_define_missing_homophones)
     menu.aboutToShow.connect(lambda: action_define_missing_homophones.setText(missing_homophone_action_text()))
 
     action_radical_assignment = QAction("Review Radical Assignments", mw)
-    action_radical_assignment.triggered.connect(lambda: open_radical_assignment_dialog(parent=mw))
+    action_radical_assignment.setShortcut(QKeySequence(get_keyboard_shortcut("review_radical_assignments")))
+    action_radical_assignment.triggered.connect(open_radical_assignment_for_context)
     menu.addAction(action_radical_assignment)
+
+    action_generate_review_mnemonics = QAction("Generate Mnemonics for Current Review Card", mw)
+    action_generate_review_mnemonics.setShortcut(QKeySequence(get_keyboard_shortcut("generate_mnemonics")))
+    action_generate_review_mnemonics.triggered.connect(mark_current_review_card_for_mnemonics)
+    menu.addAction(action_generate_review_mnemonics)
 
     action_wk = QAction("Modify WK Level", mw)
     action_wk.triggered.connect(show_wk_level_dialog)

@@ -19,12 +19,12 @@ DEFAULT_AUTOGENERATION_EXCLUDE_TAGS = [
     "mnemonic_failed",
 ]
 
-
 def _load_config():
     if not os.path.exists(TAG_CONFIG_PATH):
         return {
             "anki_tags": DEFAULT_ANKI_TAGS.copy(),
             "autogeneration_exclude_tags": DEFAULT_AUTOGENERATION_EXCLUDE_TAGS.copy(),
+            "keyboard_shortcuts": {},
         }
 
     with open(TAG_CONFIG_PATH, "r", encoding="utf-8") as config_file:
@@ -45,6 +45,11 @@ def get_autogeneration_exclude_tags():
         anki_tags.get(tag, DEFAULT_ANKI_TAGS.get(tag, tag))
         for tag in configured_tags
     ]
+
+
+def get_keyboard_shortcut(name):
+    shortcuts = _load_config().get("keyboard_shortcuts", {})
+    return shortcuts.get(name, "")
 
 
 def format_anki_tag(name, **values):

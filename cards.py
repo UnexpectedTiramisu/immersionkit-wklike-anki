@@ -9,6 +9,7 @@ from jamdict import Jamdict
 
 from .addon_logging import log_action
 from .cache import resource_cache
+from .card_suspension_handler import suspend_note_cards
 from .most_common_reading import get_most_common_reading
 from .tag_config import get_anki_tag
 from .tts import generate_tts_with_preset
@@ -225,12 +226,14 @@ def create_kanji_card(kanji_char, col, tags=None, update_note=None):
 
         deck = col.decks.by_name("Encountered::Kanji")
         col.add_note(note, deck["id"])
+        suspend_note_cards(note, "kanji setup incomplete")
         log_action(f"[ADD] Kanji card: {fields}")
     else:
         note = update_note
         _set_note_fields(note, fields)
         _add_tags(note, note_tags)
         note.flush()
+        suspend_note_cards(note, "kanji setup incomplete")
         log_action(f"[UPDATE] Kanji card: {fields}")
 
     reading_for_tts = fields[2] if fields[2] else fields[3]
@@ -292,9 +295,7 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, context,
     col.add_note(note, deck["id"])
 
     if suspend:
-        for card in note.cards():
-            card.queue = -1
-            card.flush()
+        suspend_note_cards(note, "vocabulary setup incomplete")
 
     log_action(f"[ADD] Word card: {fields} {'(suspended)' if suspend else ''}")
     generate_tts_with_preset(note, kana, "audio")

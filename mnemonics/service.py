@@ -5,9 +5,77 @@ import aqt
 
 from ..addon_logging import log_action
 from ..cache import resource_cache
+from ..card_suspension_handler import suspend_note_cards, unsuspend_note_cards_if_ready
 from ..llm_handler import MissingReadingHomophoneError, get_reading_and_meaning_mnemonic
 from ..tag_config import get_anki_tag, get_autogeneration_exclude_tags
 from ..utils import kata_to_hira
+
+
+KANJI_NOTE_TYPE = "Encountered Kanji Model"
+MNEMONIC_FIELDS = ("meaning_mnemonic", "reading_mnemonic")
+
+
+def is_kanji_note(note) -> bool:
+    return note is not None and note.note_type()["name"] == KANJI_NOTE_TYPE and "kanji" in note
+
+
+def current_review_note_id() -> Optional[int]:
+    if getattr(aqt.mw, "state", None) != "review":
+        return None
+
+    reviewer = getattr(aqt.mw, "reviewer", None)
+    card = getattr(reviewer, "card", None)
+    if card is None:
+        return None
+
+    try:
+        return card.nid
+    except AttributeError:
+        return card.note().id
+
+
+def mark_kanji_note_for_mnemonic_generation(note) -> bool:
+    if not is_kanji_note(note):
+        return False
+
+    changed = False
+    for field in MNEMONIC_FIELDS:
+        if field in note and note[field]:
+            note[field] = ""
+            changed = True
+
+    for tag in get_autogeneration_exclude_tags():
+        if tag in note.tags:
+            note.remove_tag(tag)
+            changed = True
+
+    if changed:
+        note.flush()
+
+    suspend_note_cards(note, "mnemonic generation pending")
+    log_action(f"[QUEUE] Marked kanji note for mnemonic regeneration: {note.id}")
+
+    return True
+
+
+def mark_kanji_notes_for_mnemonic_generation(note_ids: list[int], skip_note_ids: Optional[set[int]] = None) -> list[int]:
+    col = aqt.mw.col
+    if not col:
+        log_action("[ERROR] Collection not found in mark_kanji_notes_for_mnemonic_generation, skipping.")
+        return []
+
+    skip_note_ids = skip_note_ids or set()
+    marked_note_ids = []
+    for note_id in note_ids:
+        if note_id in skip_note_ids:
+            log_action(f"[SKIP] Kanji note is currently under review, not marking for mnemonic regeneration: {note_id}")
+            continue
+
+        note = col.get_note(note_id)
+        if mark_kanji_note_for_mnemonic_generation(note):
+            marked_note_ids.append(note_id)
+
+    return marked_note_ids
 
 
 def _autogeneration_exclusion_query():
@@ -27,7 +95,13 @@ def find_kanji_notes_with_generatable_mnemonics():
     )
 
     print(f"[DEBUG] Query: {query}")
-    return col.find_notes(query)
+    note_ids = col.find_notes(query)
+
+    active_review_note_id = current_review_note_id()
+    if active_review_note_id is not None:
+        note_ids = [note_id for note_id in note_ids if note_id != active_review_note_id]
+
+    return note_ids
 
 
 def process_kanji_cards_for_mnemonics(note_ids: Optional[list[int]] = None):
@@ -64,14 +138,17 @@ def process_kanji_cards_for_mnemonics(note_ids: Optional[list[int]] = None):
             note.remove_tag(get_anki_tag("mnemonic_failed"))
 
             col.update_note(note)
+            unsuspend_note_cards_if_ready(note)
             log_action(f"[INFO] Mnemonics for note: {note.id} generated.")
         except MissingReadingHomophoneError as e:
             log_action(f"[INFO] Missing reading homophone for note: {note.id}, error: {e}")
             note.add_tag(get_anki_tag("requires_manual_homophone_config"))
             note.flush()
+            suspend_note_cards(note, "missing reading homophone")
         except Exception as e:
             log_action(f"[ERROR] Failed to generate mnemonics for note: {note.id}, error: {e}")
             note.add_tag(get_anki_tag("mnemonic_failed"))
             note.flush()
+            suspend_note_cards(note, "mnemonic generation failed")
 
     return note_ids

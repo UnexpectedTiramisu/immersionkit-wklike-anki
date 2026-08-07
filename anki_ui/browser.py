@@ -6,11 +6,15 @@ import aqt
 from ..addon_logging import log_action
 from ..cache import resource_cache
 from ..llm_handler import HomophoneSetupCancelled, get_reading_and_meaning_mnemonic
-from ..mnemonics.service import process_kanji_cards_for_mnemonics
+from ..mnemonics.service import (
+    current_review_note_id,
+    is_kanji_note,
+    mark_kanji_notes_for_mnemonic_generation,
+)
 from ..queue_processor import process_queued_notes
 from ..state import notes_to_process
 from ..system_ui.notifications import send_notification
-from ..tag_config import get_anki_tag
+from ..tag_config import get_anki_tag, get_keyboard_shortcut
 from ..utils import kata_to_hira
 from .radical_assignment_dialog import open_radical_assignment_dialog
 
@@ -59,17 +63,23 @@ def setup_browser_menu(browser: aqt.browser.Browser):
             showWarning("Please select some notes first.")
             return
 
-        def process_mnemonics():
-            processed_notes = process_kanji_cards_for_mnemonics(selected_notes)
-            aqt.mw.taskman.run_on_main(browser.model.reset)
-            send_notification(
-                "Mnemonic Generation Complete",
-                f"Generated mnemonics for {len(processed_notes)} cards",
-            )
+        active_review_note_id = current_review_note_id()
+        skip_note_ids = {active_review_note_id} if active_review_note_id is not None else set()
+        marked_notes = mark_kanji_notes_for_mnemonic_generation(selected_notes, skip_note_ids=skip_note_ids)
+        if not marked_notes:
+            from aqt.utils import showWarning
 
-        threading.Thread(target=process_mnemonics, daemon=True).start()
+            showWarning("No selected kanji notes were marked for mnemonic generation.")
+            return
+
+        browser.model.reset()
+        send_notification(
+            "Mnemonic Generation Queued",
+            f"Marked {len(marked_notes)} kanji cards for mnemonic generation",
+        )
 
     gen_mnemonics_action = aqt.qt.QAction("Generate &Mnemonics for selected cards", browser.form.menubar)
+    gen_mnemonics_action.setShortcut(aqt.qt.QKeySequence(get_keyboard_shortcut("generate_mnemonics")))
     gen_mnemonics_action.setStatusTip("Generates mnemonics for selected kanji cards")
     gen_mnemonics_action.triggered.connect(on_generate_mnemonics)
     menu.addAction(gen_mnemonics_action)
@@ -98,16 +108,17 @@ def setup_browser_menu(browser: aqt.browser.Browser):
             return
 
         note = browser.mw.col.get_note(selected_notes[0])
-        if "kanji" not in note:
+        if not is_kanji_note(note):
             from aqt.utils import showWarning
 
-            showWarning("The selected note does not have a kanji field.")
+            showWarning("The selected note is not a kanji card.")
             return
 
         dialog = open_radical_assignment_dialog(parent=browser, note=note)
         dialog.finished.connect(lambda _result: browser.model.reset())
 
     review_selected_radicals_action = aqt.qt.QAction("Review Radical Assignment for &Selected Kanji", browser.form.menubar)
+    review_selected_radicals_action.setShortcut(aqt.qt.QKeySequence(get_keyboard_shortcut("review_radical_assignments")))
     review_selected_radicals_action.setStatusTip("Open radical assignment review for one selected kanji note")
     review_selected_radicals_action.triggered.connect(on_review_selected_radicals)
     menu.addAction(review_selected_radicals_action)

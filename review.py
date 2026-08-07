@@ -1,9 +1,9 @@
 from anki.notes import Note
 from aqt import gui_hooks
 
-from .wk import is_note_available_for_current_level
+from .card_suspension_handler import unsuspend_note_cards_if_ready
 from .addon_logging import log_action
-from .tag_config import requires_kanji_tag, tag_prefix
+from .tag_config import requires_kanji_tag
 
 
 def setup_review_hook():
@@ -36,13 +36,8 @@ def setup_review_hook():
                 vocab_note.tags.remove(required_tag)
                 vocab_note.flush()
 
-                # if the card has an unmet wk unlock requirement, we also do not unsuspend
-                if not is_note_available_for_current_level(vocab_note.tags):
-                    continue
-
-                if not any(tag.startswith(tag_prefix("requires_kanji")) for tag in vocab_note.tags):
+                if unsuspend_note_cards_if_ready(vocab_note):
                     print("[DEBUG] Vocab card has no more kanji requirements, unsuspending.")
-                    reviewer.mw.col.sched.unsuspend_cards([card.id for card in vocab_note.cards()])
                     log_action(f"[UNSUSPEND] Unsuspended vocabulary card containing kanji {kanji}")
 
     gui_hooks.reviewer_did_answer_card.append(on_card_reviewed)
