@@ -1,6 +1,9 @@
+import os
 from dataclasses import dataclass
+from html import escape
 from typing import Iterable, Optional
 
+from .cache import resource_cache
 from .tag_config import get_anki_tag
 
 
@@ -15,7 +18,7 @@ def radical_remapper(note, radicals: Iterable[RadicalAssignment]) -> None:
     deduped_radicals = _dedupe_radicals(radicals)
 
     if "radicals" in note:
-        note["radicals"] = ", ".join(_radical_display_value(radical) for radical in deduped_radicals)
+        note["radicals"] = ", ".join(_radical_display_value(note, radical) for radical in deduped_radicals)
     if "radicals_names" in note:
         note["radicals_names"] = ", ".join(radical.name for radical in deduped_radicals)
 
@@ -44,9 +47,31 @@ def _dedupe_radicals(radicals: Iterable[RadicalAssignment]) -> list[RadicalAssig
     return deduped
 
 
-def _radical_display_value(radical: RadicalAssignment) -> str:
+def _radical_display_value(note, radical: RadicalAssignment) -> str:
     if radical.key:
         return radical.key
     if radical.image_filename:
-        return f'<img src="{radical.image_filename}">'
+        media_filename = _add_radical_image_to_media(note, radical.image_filename)
+        return f'<img src="{escape(media_filename, quote=True)}">'
     return radical.name
+
+
+def _add_radical_image_to_media(note, image_filename: str) -> str:
+    image_path = resource_cache.radical_image_path(image_filename)
+    if not image_path or not os.path.exists(image_path):
+        raise FileNotFoundError(f"Radical image not found: {image_filename}")
+
+    collection = getattr(note, "col", None)
+    if collection is None:
+        try:
+            from aqt import mw
+        except ImportError:
+            mw = None
+
+        collection = getattr(mw, "col", None) if mw is not None else None
+
+    media = getattr(collection, "media", None) if collection is not None else None
+    if media is None or not hasattr(media, "addFile"):
+        raise RuntimeError("Anki media collection is unavailable; cannot add radical image")
+
+    return media.addFile(image_path)
