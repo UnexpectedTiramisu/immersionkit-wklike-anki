@@ -4,4 +4,5 @@ mnemonic_generation_mode: always
 mode: server
 server_anki_connect_port: 8765
 server_url: 192.168.178.51
+show_manual_work_on_main_screen: true
 wk_level: 60

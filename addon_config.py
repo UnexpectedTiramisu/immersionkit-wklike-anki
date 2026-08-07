@@ -26,7 +26,8 @@ class AddonConfig:
             'mode': 'client',
             'wk_level': 1,
             'mnemonic_generation_mode': MNEMONIC_GENERATION_ALWAYS,
-            'auto_generate_tts': True
+            'auto_generate_tts': True,
+            'show_manual_work_on_main_screen': False,
         }
         self._config = None
         self.load()

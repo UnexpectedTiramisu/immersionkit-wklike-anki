@@ -1,3 +1,6 @@
+from html import escape
+
+from aqt import gui_hooks
 from aqt.qt import QAction, QActionGroup, QDialog, QDialogButtonBox, QKeySequence, QMenu, QSpinBox, QVBoxLayout
 
 from ..addon_config import (
@@ -19,6 +22,9 @@ from ..wk import change_wk_level
 from .radical_assignment_dialog import open_radical_assignment_dialog
 
 
+SHOW_MANUAL_WORK_ON_MAIN_SCREEN = "show_manual_work_on_main_screen"
+
+
 def setup_menu(mw):
     def open_logfile():
         open_file(LOGFILE_PATH)
@@ -29,13 +35,38 @@ def setup_menu(mw):
     def manual_homophone_tag():
         return get_anki_tag("requires_manual_homophone_config")
 
+    def manual_radical_assignment_tag():
+        return get_anki_tag("requires_manual_radical_assignment")
+
     def missing_homophone_note_ids():
         if not mw.col:
             return []
         return mw.col.find_notes(f'tag:{manual_homophone_tag()} note:"Encountered Kanji Model"')
 
+    def pending_radical_assignment_note_ids():
+        if not mw.col:
+            return []
+        return mw.col.find_notes(f'tag:{manual_radical_assignment_tag()} note:"Encountered Kanji Model"')
+
+    def manual_work_counts():
+        return {
+            "missing_homophones": len(missing_homophone_note_ids()),
+            "pending_radical_assignments": len(pending_radical_assignment_note_ids()),
+        }
+
     def missing_homophone_action_text():
         return f"Define missing homophones ({len(missing_homophone_note_ids())})"
+
+    def radical_assignment_action_text():
+        return f"Review Radical Decompositions ({len(pending_radical_assignment_note_ids())})"
+
+    def manual_work_summary_text():
+        counts = manual_work_counts()
+        return (
+            "Manual work: "
+            f"{counts['missing_homophones']} missing homophones, "
+            f"{counts['pending_radical_assignments']} radical decomposition reviews"
+        )
 
     def define_missing_homophones():
         if not mw.col:
@@ -181,10 +212,11 @@ def setup_menu(mw):
     menu.addAction(action_define_missing_homophones)
     menu.aboutToShow.connect(lambda: action_define_missing_homophones.setText(missing_homophone_action_text()))
 
-    action_radical_assignment = QAction("Review Radical Assignments", mw)
+    action_radical_assignment = QAction(radical_assignment_action_text(), mw)
     action_radical_assignment.setShortcut(QKeySequence(get_keyboard_shortcut("review_radical_assignments")))
     action_radical_assignment.triggered.connect(open_radical_assignment_for_context)
     menu.addAction(action_radical_assignment)
+    menu.aboutToShow.connect(lambda: action_radical_assignment.setText(radical_assignment_action_text()))
 
     action_generate_review_mnemonics = QAction("Generate Mnemonics for Current Review Card", mw)
     action_generate_review_mnemonics.setShortcut(QKeySequence(get_keyboard_shortcut("generate_mnemonics")))
@@ -267,5 +299,46 @@ def setup_menu(mw):
 
     action_auto_generate_tts.triggered.connect(toggle_auto_generate_tts)
     menu.addAction(action_auto_generate_tts)
+
+    action_show_manual_work = QAction("Show manual work on Anki home screen", mw)
+    action_show_manual_work.setCheckable(True)
+    action_show_manual_work.setChecked(config.get(SHOW_MANUAL_WORK_ON_MAIN_SCREEN, False))
+
+    def toggle_show_manual_work():
+        enabled = action_show_manual_work.isChecked()
+        config.set(SHOW_MANUAL_WORK_ON_MAIN_SCREEN, enabled)
+        log_action(f"[CONFIG] Show manual work on Anki home screen set to {enabled}")
+        if hasattr(mw, "reset"):
+            mw.reset()
+
+    action_show_manual_work.triggered.connect(toggle_show_manual_work)
+    menu.addAction(action_show_manual_work)
+
+    def add_manual_work_to_deck_browser(first_arg, second_arg):
+        if not config.get(SHOW_MANUAL_WORK_ON_MAIN_SCREEN, False):
+            return
+
+        content = first_arg if not hasattr(second_arg, "stats") else second_arg
+        message = escape(manual_work_summary_text())
+        manual_work_html = f"""
+<div style="margin: 1.25em auto; max-width: 42em; padding: 0.75em 1em;
+            border: 1px solid var(--border-subtle, #ddd); border-radius: 6px;">
+  <strong>CardAutoGen</strong><br>
+  {message}
+</div>
+"""
+        if hasattr(content, "body"):
+            content.body += manual_work_html
+        elif hasattr(content, "stats"):
+            content.stats += manual_work_html
+        elif hasattr(content, "tree"):
+            content.tree = manual_work_html + content.tree
+
+    if (
+        hasattr(gui_hooks, "deck_browser_will_render_content")
+        and not getattr(setup_menu, "_manual_work_deck_browser_hook_installed", False)
+    ):
+        gui_hooks.deck_browser_will_render_content.append(add_manual_work_to_deck_browser)
+        setup_menu._manual_work_deck_browser_hook_installed = True
 
     mw.form.menubar.addMenu(menu)
