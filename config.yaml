@@ -11,6 +11,6 @@ autogeneration_exclude_tags:
   - requires_manual_homophone_config
   - mnemonic_failed
 keyboard_shortcuts:
-  define_missing_homophones: Ctrl+Alt+H
-  review_radical_assignments: Ctrl+Alt+R
-  generate_mnemonics: Ctrl+Alt+M
+  define_missing_homophones: Meta+Shift+H
+  review_radical_assignments: Meta+Shift+R
+  generate_mnemonics: Meta+Shift+M
