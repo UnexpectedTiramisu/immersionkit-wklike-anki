@@ -11,6 +11,7 @@ from ..addon_config import (
 )
 from ..addon_logging import log_action
 from ..cache import resource_cache
+from ..events import HOMOPHONE_CREATED, RADICAL_ASSIGNMENT_COMPLETED, publish, subscribe
 from ..llm_handler import HomophoneSetupCancelled, find_reading_homophone
 from ..mnemonics.service import is_kanji_note, mark_kanji_note_for_mnemonic_generation
 from ..paths import CUSTOM_READING_MNEMONICS_PATH, LOGFILE_PATH
@@ -68,6 +69,16 @@ def setup_menu(mw):
             f"{counts['pending_radical_assignments']} radical decomposition reviews"
         )
 
+    def refresh_manual_work_summary():
+        action_define_missing_homophones.setText(missing_homophone_action_text())
+        action_radical_assignment.setText(radical_assignment_action_text())
+        if (
+            config.get(SHOW_MANUAL_WORK_ON_MAIN_SCREEN, False)
+            and getattr(mw, "state", None) == "deckBrowser"
+            and hasattr(mw, "reset")
+        ):
+            mw.reset()
+
     def define_missing_homophones():
         if not mw.col:
             return
@@ -92,8 +103,7 @@ def setup_menu(mw):
                 note.remove_tag(tag)
                 mw.col.update_note(note)
                 log_action(f"[INFO] Defined missing homophone for note: {note.id}")
-
-        action_define_missing_homophones.setText(missing_homophone_action_text())
+                publish(HOMOPHONE_CREATED, note_id=note.id)
 
     def set_client_mode():
         set_mode("client")
@@ -179,8 +189,7 @@ def setup_menu(mw):
                 showWarning("The current review card is not a kanji card.", parent=mw)
                 return
 
-            dialog = open_radical_assignment_dialog(parent=mw, note=note)
-            dialog.accepted.connect(lambda note_id=note.id: redraw_current_review_card(note_id))
+            open_radical_assignment_dialog(parent=mw, note=note)
             return
 
         open_radical_assignment_dialog(parent=mw)
@@ -340,5 +349,17 @@ def setup_menu(mw):
     ):
         gui_hooks.deck_browser_will_render_content.append(add_manual_work_to_deck_browser)
         setup_menu._manual_work_deck_browser_hook_installed = True
+
+    def handle_manual_work_event(**_payload):
+        refresh_manual_work_summary()
+
+    def handle_radical_assignment_completed(note_id, **_payload):
+        refresh_manual_work_summary()
+        redraw_current_review_card(note_id)
+
+    if not getattr(setup_menu, "_manual_work_event_subscribers_installed", False):
+        subscribe(HOMOPHONE_CREATED, handle_manual_work_event)
+        subscribe(RADICAL_ASSIGNMENT_COMPLETED, handle_radical_assignment_completed)
+        setup_menu._manual_work_event_subscribers_installed = True
 
     mw.form.menubar.addMenu(menu)

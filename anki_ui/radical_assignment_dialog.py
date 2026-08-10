@@ -36,6 +36,7 @@ except ImportError:
         from PyQt5.QtSvg import QSvgWidget
 
 from ..cache import resource_cache
+from ..events import RADICAL_ASSIGNMENT_COMPLETED, publish
 from ..radical_assignment import RadicalAssignment, radical_remapper
 from ..radical_decomposition.path_adapter import KanjiRenderData, RadicalDisplay, RenderZone, get_kanji_render_data
 from ..tag_config import get_anki_tag
@@ -56,7 +57,12 @@ class KanjiReviewItem:
 
 
 class RadicalAssignmentDialog(QDialog):
-    def __init__(self, parent=None, kanji: Optional[str] = None, note=None):
+    def __init__(
+        self,
+        parent=None,
+        kanji: Optional[str] = None,
+        note=None,
+    ):
         super().__init__(parent)
         self.setWindowTitle("Radical Assignment Review")
         self.setModal(False)
@@ -254,6 +260,7 @@ class RadicalAssignmentDialog(QDialog):
         radical_remapper(item.note, self._final_radicals(item))
         if hasattr(aqt.mw.col, "update_note"):
             aqt.mw.col.update_note(item.note)
+        publish(RADICAL_ASSIGNMENT_COMPLETED, note_id=item.note_id)
 
         if self.specific_kanji_mode:
             self.accept()
@@ -492,8 +499,16 @@ class RadicalAssignmentDialog(QDialog):
         return self.palette().color(self.backgroundRole()).lightness() < 128
 
 
-def open_radical_assignment_dialog(parent=None, kanji: Optional[str] = None, note=None) -> RadicalAssignmentDialog:
-    dialog = RadicalAssignmentDialog(parent=parent or aqt.mw, kanji=kanji, note=note)
+def open_radical_assignment_dialog(
+    parent=None,
+    kanji: Optional[str] = None,
+    note=None,
+) -> RadicalAssignmentDialog:
+    dialog = RadicalAssignmentDialog(
+        parent=parent or aqt.mw,
+        kanji=kanji,
+        note=note,
+    )
     _open_dialogs.append(dialog)
     dialog.finished.connect(lambda _result, closed_dialog=dialog: _forget_dialog(closed_dialog))
     dialog.show()
