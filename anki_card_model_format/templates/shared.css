@@ -245,6 +245,46 @@ reading,
 .meaning-tag {
   background: #4b3f2d;
   color: #f2ddad;
+  position: relative;
+  cursor: help;
+  outline: none;
+}
+
+.meaning-tag[data-tooltip]:hover::after,
+.meaning-tag[data-tooltip]:focus::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 10;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(72vw, 360px);
+  border: 1px solid rgba(238, 228, 212, 0.22);
+  border-radius: 10px;
+  background: #211c15;
+  color: #eee4d4;
+  padding: 0.45em 0.65em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  font-size: 0.9em;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.meaning-tag[data-tooltip]:hover::before,
+.meaning-tag[data-tooltip]:focus::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 3px);
+  z-index: 11;
+  transform: translateX(-50%) rotate(45deg);
+  width: 8px;
+  height: 8px;
+  background: #211c15;
 }
 
 .meaning-see {

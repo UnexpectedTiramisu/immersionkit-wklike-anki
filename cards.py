@@ -15,7 +15,7 @@ from .tag_config import get_anki_tag
 from .tts import generate_tts_with_preset
 from .radical_decomposition import decompose
 from .utils import dedupe_pairs
-from .yomitan_sense_remapper import remap_sense_tag
+from .yomitan_sense_remapper import from_yomitan_tag, remap_sense_tag
 
 
 def _normalize_meaning_text(value):
@@ -63,7 +63,21 @@ def _sense_tags(sense):
 def _format_sense_tags(tags):
     if not tags:
         return ""
-    return " | ".join(f'<span class="meaning-tag">{html.escape(tag)}</span>' for tag in tags)
+
+    formatted_tags = []
+    for tag in tags:
+        label = html.escape(tag)
+        tooltip = from_yomitan_tag(tag)
+        if tooltip == tag:
+            formatted_tags.append(f'<span class="meaning-tag">{label}</span>')
+            continue
+
+        escaped_tooltip = html.escape(tooltip, quote=True)
+        formatted_tags.append(
+            f'<span class="meaning-tag" data-tooltip="{escaped_tooltip}" '
+            f'tabindex="0">{label}</span>'
+        )
+    return " | ".join(formatted_tags)
 
 
 def _format_xref_meaning(xref):
