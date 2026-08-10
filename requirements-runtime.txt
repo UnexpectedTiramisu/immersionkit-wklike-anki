@@ -1,5 +1,6 @@
 ruamel.yaml
 jamdict
+jamdict-data
 pillow
 ImageHash
 svgpathtools
