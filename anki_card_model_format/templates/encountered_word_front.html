@@ -1,0 +1,27 @@
+<div class="card-shell word-card word-front wide-card">
+  <div class="target-word">{{word}}</div>
+  <div id="word-front-context" class="context inline-target-context">{{sentences}}</div>
+  <span id="word-front-target" class="template-data">{{word}}</span>
+</div>
+
+<script>
+(function () {
+  var context = document.getElementById("word-front-context");
+  var target = document.getElementById("word-front-target");
+
+  if (!context || !target || !target.textContent.trim()) {
+    return;
+  }
+
+  if (context.querySelector("b, strong, vocabulary, .target-word, .vocabulary-highlight, .vocab-highlight")) {
+    return;
+  }
+
+  var word = target.textContent.trim();
+  var escapedWord = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  context.innerHTML = context.innerHTML.replace(
+    new RegExp(escapedWord, "u"),
+    '<span class="target-word inline-target">' + word + "</span>"
+  );
+})();
+</script>

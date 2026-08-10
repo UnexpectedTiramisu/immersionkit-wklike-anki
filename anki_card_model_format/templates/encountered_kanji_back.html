@@ -1,0 +1,48 @@
+<div class="card-shell kanji-card kanji-back">
+  <div class="kanji-answer">{{kanji}}</div>
+
+  <section class="info-panel meaning-panel">
+    <div class="label">Meaning</div>
+    <div class="value kanji-meaning">{{meanings}}</div>
+  </section>
+
+  {{#reading_on}}
+  <section class="info-panel">
+    <div class="label">Reading</div>
+    <div class="value reading">{{reading_on}}</div>
+  </section>
+  {{/reading_on}}
+
+  {{^reading_on}}
+  {{#reading_kun}}
+  <section class="info-panel">
+    <div class="label">Reading</div>
+    <div class="value reading">{{reading_kun}}</div>
+  </section>
+  {{/reading_kun}}
+  {{/reading_on}}
+
+  <section class="radical-panel">
+    <div class="label">Radicals</div>
+    <div class="radicals">{{radicals}}</div>
+    <div class="radical-names">{{radicals_names}}</div>
+  </section>
+
+  {{#meaning_mnemonic}}
+  <section class="mnemonic-panel">
+    <div class="label">Meaning Mnemonic</div>
+    <div class="mnemonic">{{meaning_mnemonic}}</div>
+  </section>
+  {{/meaning_mnemonic}}
+
+  {{#reading_mnemonic}}
+  <section class="mnemonic-panel">
+    <div class="label">Reading Mnemonic</div>
+    <div class="mnemonic">{{reading_mnemonic}}</div>
+  </section>
+  {{/reading_mnemonic}}
+
+  {{#audio}}
+  <div class="audio">{{audio}}</div>
+  {{/audio}}
+</div>

@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anki Card Template Editor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #171410;
+      --panel: #221e18;
+      --panel-2: #2c261e;
+      --line: rgba(238, 228, 212, 0.16);
+      --text: #eee4d4;
+      --muted: #cdbb9e;
+      --accent: #c2a674;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--line);
+      background: #12100d;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(360px, 0.9fr) minmax(420px, 1.1fr);
+      min-height: calc(100vh - 70px);
+    }
+
+    .toolbar,
+    .sample-grid,
+    .editor-header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    select,
+    button,
+    textarea,
+    input {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel-2);
+      color: var(--text);
+      font: inherit;
+    }
+
+    select,
+    button,
+    input {
+      padding: 9px 11px;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    button:hover {
+      border-color: var(--accent);
+    }
+
+    .editor-pane,
+    .preview-pane {
+      min-width: 0;
+      padding: 18px;
+    }
+
+    .editor-pane {
+      border-right: 1px solid var(--line);
+      background: var(--panel);
+    }
+
+    .editor-header {
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 42vh;
+      padding: 14px;
+      resize: vertical;
+      line-height: 1.45;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      tab-size: 2;
+    }
+
+    .sample-grid {
+      margin-top: 16px;
+      align-items: stretch;
+    }
+
+    .sample-grid label {
+      flex: 1 1 180px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .sample-grid input {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    .hint {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    iframe {
+      width: 100%;
+      height: calc(100vh - 120px);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #12100d;
+    }
+
+    .status {
+      min-height: 1.4em;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      .editor-pane {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      iframe {
+        height: 70vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Anki Card Template Editor</h1>
+    <div class="toolbar">
+      <select id="template-select" aria-label="Template"></select>
+      <button id="copy-template" type="button">Copy HTML</button>
+      <button id="download-template" type="button">Download HTML</button>
+      <button id="copy-css" type="button">Copy CSS</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="editor-pane">
+      <div class="editor-header">
+        <strong id="template-title"></strong>
+        <span class="status" id="status"></span>
+      </div>
+      <textarea id="template-source" spellcheck="false"></textarea>
+
+      <div class="sample-grid" aria-label="Preview sample data">
+        <label>Kanji
+          <input id="sample-kanji" value="休">
+        </label>
+        <label>Word
+          <input id="sample-word" value="休む">
+        </label>
+        <label>Reading
+          <input id="sample-reading" value="やすむ">
+        </label>
+        <label>Meaning
+          <input id="sample-meaning" value="to rest; to be absent">
+        </label>
+      </div>
+
+      <p class="hint">
+        Edits update the preview immediately. The template files live in
+        <code>templates/</code>; use the copy/download buttons to move edited
+        HTML back into Anki or save it over the corresponding file.
+      </p>
+    </section>
+
+    <section class="preview-pane">
+      <iframe id="preview" title="Rendered card preview"></iframe>
+    </section>
+  </main>
+
+  <script>
+    const templates = [
+      {
+        id: "encountered_kanji_front",
+        label: "Encountered Kanji · Front",
+        path: "templates/encountered_kanji_front.html"
+      },
+      {
+        id: "encountered_kanji_back",
+        label: "Encountered Kanji · Back",
+        path: "templates/encountered_kanji_back.html"
+      },
+      {
+        id: "encountered_word_front",
+        label: "Encountered Word · Front",
+        path: "templates/encountered_word_front.html"
+      },
+      {
+        id: "encountered_word_back",
+        label: "Encountered Word · Back",
+        path: "templates/encountered_word_back.html"
+      }
+    ];
+
+    const templateSelect = document.getElementById("template-select");
+    const templateTitle = document.getElementById("template-title");
+    const templateSource = document.getElementById("template-source");
+    const preview = document.getElementById("preview");
+    const status = document.getElementById("status");
+    let sharedCss = "";
+    let currentTemplate = templates[0];
+
+    const sampleInputs = {
+      kanji: document.getElementById("sample-kanji"),
+      word: document.getElementById("sample-word"),
+      reading: document.getElementById("sample-reading"),
+      meaning: document.getElementById("sample-meaning")
+    };
+
+    const sampleData = () => ({
+      kanji: sampleInputs.kanji.value,
+      word: sampleInputs.word.value,
+      readings: sampleInputs.reading.value,
+      reading_on: "キュウ",
+      reading_kun: sampleInputs.reading.value,
+      meanings: sampleInputs.meaning.value,
+      radicals: "亻 木",
+      radicals_names: "person, tree",
+      kanji_names: "rest",
+      meaning_mnemonic: "A person beside a tree can rest.",
+      reading_mnemonic: "You rest when you need a cure.",
+      sentences: "今日は学校を休む。",
+      audio: ""
+    });
+
+    function renderAnkiTemplate(source, data) {
+      let rendered = source;
+      let previous;
+
+      do {
+        previous = rendered;
+        rendered = rendered.replace(/{{#([a-zA-Z0-9_]+)}}([\s\S]*?){{\/\1}}/g, (_match, key, body) => {
+          return data[key] ? body : "";
+        });
+
+        rendered = rendered.replace(/{{\^([a-zA-Z0-9_]+)}}([\s\S]*?){{\/\1}}/g, (_match, key, body) => {
+          return data[key] ? "" : body;
+        });
+      } while (rendered !== previous);
+
+      rendered = rendered.replace(/{{([a-zA-Z0-9_]+)}}/g, (_match, key) => {
+        return data[key] ?? "";
+      });
+
+      return rendered;
+    }
+
+    function updatePreview() {
+      const renderedCard = renderAnkiTemplate(templateSource.value, sampleData());
+      preview.srcdoc = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>${sharedCss}</style>
+</head>
+<body class="card">
+${renderedCard}
+</body>
+</html>`;
+    }
+
+    async function loadText(path) {
+      const response = await fetch(path);
+      if (!response.ok) {
+        throw new Error(`${response.status} ${response.statusText}`);
+      }
+      return response.text();
+    }
+
+    async function loadTemplate(template) {
+      currentTemplate = template;
+      templateTitle.textContent = template.label;
+      status.textContent = "Loading…";
+      templateSource.value = await loadText(template.path);
+      status.textContent = template.path;
+      updatePreview();
+    }
+
+    async function copyText(text, label) {
+      await navigator.clipboard.writeText(text);
+      status.textContent = `${label} copied`;
+    }
+
+    function downloadText(filename, text) {
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      status.textContent = `${filename} downloaded`;
+    }
+
+    templates.forEach((template, index) => {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = template.label;
+      templateSelect.append(option);
+    });
+
+    templateSelect.addEventListener("change", () => {
+      loadTemplate(templates[Number(templateSelect.value)]).catch(showLoadError);
+    });
+
+    templateSource.addEventListener("input", updatePreview);
+    Object.values(sampleInputs).forEach((input) => input.addEventListener("input", updatePreview));
+
+    document.getElementById("copy-template").addEventListener("click", () => {
+      copyText(templateSource.value, "HTML").catch(() => {
+        status.textContent = "Clipboard unavailable";
+      });
+    });
+
+    document.getElementById("download-template").addEventListener("click", () => {
+      downloadText(`${currentTemplate.id}.html`, templateSource.value);
+    });
+
+    document.getElementById("copy-css").addEventListener("click", () => {
+      copyText(sharedCss, "CSS").catch(() => {
+        status.textContent = "Clipboard unavailable";
+      });
+    });
+
+    function showLoadError(error) {
+      status.textContent = "Could not load template files";
+      templateSource.value = `Failed to load local files: ${error.message}
+
+Start a local server from this directory, then open http://localhost:8000/
+
+python3 -m http.server 8000`;
+      updatePreview();
+    }
+
+    Promise.all([
+      loadText("templates/shared.css"),
+      loadTemplate(currentTemplate)
+    ]).then(([css]) => {
+      sharedCss = css;
+      updatePreview();
+    }).catch(showLoadError);
+  </script>
+</body>
+</html>

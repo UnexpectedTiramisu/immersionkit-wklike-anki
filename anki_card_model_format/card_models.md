@@ -14,28 +14,26 @@
 <div class="card-shell kanji-card kanji-back">
   <div class="kanji-answer">{{kanji}}</div>
 
-  <div class="info-grid kanji-info-grid">
-    <section class="info-panel meaning-panel">
-      <div class="label">Meaning</div>
-      <div class="value">{{meanings}}</div>
-    </section>
+  <section class="info-panel meaning-panel">
+    <div class="label">Meaning</div>
+    <div class="value kanji-meaning">{{meanings}}</div>
+  </section>
 
-    {{#reading_on}}
-    <section class="info-panel">
-      <div class="label">Reading</div>
-      <div class="value reading">{{reading_on}}</div>
-    </section>
-    {{/reading_on}}
+  {{#reading_on}}
+  <section class="info-panel">
+    <div class="label">Reading</div>
+    <div class="value reading">{{reading_on}}</div>
+  </section>
+  {{/reading_on}}
 
-    {{^reading_on}}
-    {{#reading_kun}}
-    <section class="info-panel">
-      <div class="label">Reading</div>
-      <div class="value reading">{{reading_kun}}</div>
-    </section>
-    {{/reading_kun}}
-    {{/reading_on}}
-  </div>
+  {{^reading_on}}
+  {{#reading_kun}}
+  <section class="info-panel">
+    <div class="label">Reading</div>
+    <div class="value reading">{{reading_kun}}</div>
+  </section>
+  {{/reading_kun}}
+  {{/reading_on}}
 
   <section class="radical-panel">
     <div class="label">Radicals</div>
@@ -234,10 +232,6 @@
   gap: 10px;
 }
 
-.kanji-info-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .info-panel,
 .radical-panel,
 .word-kanji-panel,
@@ -264,6 +258,10 @@
 .value {
   font-size: clamp(20px, 4.8vw, 30px);
   font-weight: 650;
+}
+
+.kanji-meaning {
+  font-weight: 400;
 }
 
 .reading {

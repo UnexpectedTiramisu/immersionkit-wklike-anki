@@ -1,0 +1,78 @@
+<div class="card-shell word-card word-back">
+  <div class="target-word">{{word}}</div>
+  <div class="word-reading">{{readings}}</div>
+
+  <section class="meaning-panel">
+    <div class="label">Meaning</div>
+    <div class="word-meaning">{{meanings}}</div>
+  </section>
+    
+    {{#kanji}}
+  <section class="word-kanji-panel">
+    <div class="label">Kanji</div>
+    <div class="word-kanji">{{kanji}}</div>
+    {{#kanji_names}}<div class="word-kanji-names">{{kanji_names}}</div>{{/kanji_names}}
+  </section>
+  {{/kanji}}
+    
+  {{#meaning_mnemonic}}
+  <section class="mnemonic-panel">
+    <div class="label">Meaning Mnemonic</div>
+    <div class="mnemonic">{{meaning_mnemonic}}</div>
+  </section>
+  {{/meaning_mnemonic}}
+
+  {{#reading_mnemonic}}
+  <section class="mnemonic-panel">
+    <div class="label">Reading Mnemonic</div>
+    <div class="mnemonic">{{reading_mnemonic}}</div>
+  </section>
+  {{/reading_mnemonic}}
+
+  {{#sentences}}
+  <section class="context-panel">
+    <div class="label">Context</div>
+    <div id="word-back-context" class="context inline-target-context">{{sentences}}</div>
+  </section>
+  {{/sentences}}
+
+  <span id="word-back-target" class="template-data">{{word}}</span>
+
+  {{#audio}}
+  <div class="audio">{{audio}}</div>
+  {{/audio}}
+</div>
+
+<script>
+(function () {
+  var contexts = [
+    document.getElementById("word-front-context"),
+    document.getElementById("word-back-context")
+  ];
+  var target = document.getElementById("word-front-target") ||
+    document.getElementById("word-back-target");
+
+  if (!target || !target.textContent.trim()) {
+    return;
+  }
+
+  var word = target.textContent.trim();
+  var escapedWord = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  var targetPattern = new RegExp(escapedWord, "u");
+
+  contexts.forEach(function (context) {
+    if (!context) {
+      return;
+    }
+
+    if (context.querySelector("b, strong, vocabulary, .target-word, .vocabulary-highlight, .vocab-highlight")) {
+      return;
+    }
+
+    context.innerHTML = context.innerHTML.replace(
+      targetPattern,
+      '<span class="target-word inline-target">' + word + "</span>"
+    );
+  });
+})();
+</script>
