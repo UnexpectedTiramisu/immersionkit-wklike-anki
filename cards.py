@@ -15,13 +15,7 @@ from .tag_config import get_anki_tag
 from .tts import generate_tts_with_preset
 from .radical_decomposition import decompose
 from .utils import dedupe_pairs
-
-
-SENSE_TAG_LABELS = {
-    "noun (common) (futsuumeishi)": "n",
-    "noun, used as a suffix": "n-suf",
-    "abbreviation": "abbr",
-}
+from .yomitan_sense_remapper import remap_sense_tag
 
 
 def _normalize_meaning_text(value):
@@ -60,7 +54,7 @@ def _sense_tags(sense):
     tags = []
     for values in (sense.pos, sense.field, sense.misc, sense.dialect):
         for value in values:
-            label = SENSE_TAG_LABELS.get(str(value), str(value))
+            label = remap_sense_tag(value)
             if label not in tags:
                 tags.append(label)
     return tags
