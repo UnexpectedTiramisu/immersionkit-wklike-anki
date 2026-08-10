@@ -31,10 +31,10 @@ def on_note_added(col, note, deck_id):
 
 
 def process_queued_notes():
-    print(f"[DEBUG] Processing queued notes: {notes_to_process}")
     if not notes_to_process:
         return
 
+    print(f"[DEBUG] Processing queued notes: {notes_to_process}")
     col = aqt.mw.col
     new_kanji = []
 
