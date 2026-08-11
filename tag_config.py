@@ -19,12 +19,16 @@ DEFAULT_AUTOGENERATION_EXCLUDE_TAGS = [
     "mnemonic_failed",
 ]
 
+DEFAULT_LLM_MODEL = "google/gemma-4-31b"
+
+
 def _load_config():
     if not os.path.exists(TAG_CONFIG_PATH):
         return {
             "anki_tags": DEFAULT_ANKI_TAGS.copy(),
             "autogeneration_exclude_tags": DEFAULT_AUTOGENERATION_EXCLUDE_TAGS.copy(),
             "keyboard_shortcuts": {},
+            "llm": {"model": DEFAULT_LLM_MODEL},
         }
 
     with open(TAG_CONFIG_PATH, "r", encoding="utf-8") as config_file:
@@ -50,6 +54,11 @@ def get_autogeneration_exclude_tags():
 def get_keyboard_shortcut(name):
     shortcuts = _load_config().get("keyboard_shortcuts", {})
     return shortcuts.get(name, "")
+
+
+def get_llm_model():
+    llm_config = _load_config().get("llm", {})
+    return llm_config.get("model", DEFAULT_LLM_MODEL)
 
 
 def format_anki_tag(name, **values):

@@ -14,3 +14,5 @@ keyboard_shortcuts:
   define_missing_homophones: Meta+Shift+H
   review_radical_assignments: Meta+Shift+R
   generate_mnemonics: Meta+Shift+M
+llm:
+  model: google/gemma-4-31b

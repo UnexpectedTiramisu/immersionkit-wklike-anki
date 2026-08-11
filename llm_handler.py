@@ -4,8 +4,7 @@ import requests
 import re
 
 from .cache import resource_cache
-
-MODEL = "google/gemma-4-31b"
+from .tag_config import get_llm_model
 
 
 class MissingReadingHomophoneError(Exception):
@@ -24,7 +23,7 @@ def load_prompt_template():
 
 def get_llm_meaning_reading_mnemonic(meaning, radicals, reading, reading_homophone):
     promptJson = {
-        "model": MODEL,
+        "model": get_llm_model(),
         "input": llm_prompt_from_template(meaning, radicals, reading, reading_homophone),
         "system_prompt": load_system_prompt(),
         "temperature": 1,
@@ -61,6 +60,17 @@ def get_api_response(payload):
     except Exception as e:
         print("LM Studio server may not not running")
         subprocess.run(["lms", "server", "start"])
+
+
+def unload_llm_if_idle():
+    model = get_llm_model()
+    if not model:
+        return
+
+    try:
+        subprocess.run(["lms", "unload", model], check=False)
+    except OSError as e:
+        print(f"Could not unload LM Studio model {model}: {e}")
 
 
 def extract_message_content(llm_response):

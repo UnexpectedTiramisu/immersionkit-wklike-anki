@@ -1,5 +1,5 @@
 import traceback
-from typing import Optional
+from typing import Callable, Optional
 
 import aqt
 
@@ -104,7 +104,10 @@ def find_kanji_notes_with_generatable_mnemonics():
     return note_ids
 
 
-def process_kanji_cards_for_mnemonics(note_ids: Optional[list[int]] = None):
+def process_kanji_cards_for_mnemonics(
+    note_ids: Optional[list[int]] = None,
+    should_continue: Optional[Callable[[], bool]] = None,
+):
     col = aqt.mw.col
     if not col:
         log_action("[ERROR] Collection not found in process_kanji_cards_for_mnemonics, skipping.")
@@ -113,8 +116,15 @@ def process_kanji_cards_for_mnemonics(note_ids: Optional[list[int]] = None):
     if note_ids is None:
         note_ids = []
 
+    processed_note_ids = []
+
     for note_id in note_ids:
+        if should_continue is not None and not should_continue():
+            log_action("[INFO] Stopping mnemonic generation because generation is no longer allowed.")
+            return processed_note_ids
+
         note = col.get_note(note_id)
+        processed_note_ids.append(note_id)
 
         print(f"[DEBUG] Generating mnemonics for {note['kanji']}")
 
@@ -151,4 +161,4 @@ def process_kanji_cards_for_mnemonics(note_ids: Optional[list[int]] = None):
             note.flush()
             suspend_note_cards(note, "mnemonic generation failed")
 
-    return note_ids
+    return processed_note_ids

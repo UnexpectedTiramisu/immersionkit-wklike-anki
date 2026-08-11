@@ -7,6 +7,7 @@ from .addon_config import (
     normalize_mnemonic_generation_mode,
 )
 from .lock_detection import is_system_locked
+from .llm_handler import unload_llm_if_idle
 from .mnemonics.service import find_kanji_notes_with_generatable_mnemonics, process_kanji_cards_for_mnemonics
 from .queue_processor import process_queued_notes
 from .state import config
@@ -24,15 +25,41 @@ def deferred_editing_queue():
             config.get("mnemonic_generation_mode")
         )
 
-        should_generate_mnemonics = (
-            mnemonic_generation_mode == MNEMONIC_GENERATION_ALWAYS
-            or (mnemonic_generation_mode == MNEMONIC_GENERATION_LOCKED and is_system_locked())
-        )
+        should_generate_mnemonics = _should_generate_mnemonics()
 
         if should_generate_mnemonics:
             gen_mnemonics_note_ids = find_kanji_notes_with_generatable_mnemonics()
-            process_kanji_cards_for_mnemonics(gen_mnemonics_note_ids)
+            process_kanji_cards_for_mnemonics(
+                gen_mnemonics_note_ids,
+                should_continue=_should_generate_mnemonics,
+            )
+            if _should_unload_llm_when_generation_disallowed():
+                unload_llm_if_idle()
+        elif mnemonic_generation_mode == MNEMONIC_GENERATION_LOCKED:
+            unload_llm_if_idle()
         time.sleep(10)
+
+
+def _should_generate_mnemonics():
+    mnemonic_generation_mode = normalize_mnemonic_generation_mode(
+        config.get("mnemonic_generation_mode")
+    )
+
+    return (
+        mnemonic_generation_mode == MNEMONIC_GENERATION_ALWAYS
+        or (mnemonic_generation_mode == MNEMONIC_GENERATION_LOCKED and is_system_locked())
+    )
+
+
+def _should_unload_llm_when_generation_disallowed():
+    mnemonic_generation_mode = normalize_mnemonic_generation_mode(
+        config.get("mnemonic_generation_mode")
+    )
+
+    return (
+        mnemonic_generation_mode == MNEMONIC_GENERATION_LOCKED
+        and not is_system_locked()
+    )
 
 
 def start_workers():
