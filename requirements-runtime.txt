@@ -4,3 +4,4 @@ jamdict-data
 pillow
 ImageHash
 svgpathtools
+janome

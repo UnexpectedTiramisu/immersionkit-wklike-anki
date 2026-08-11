@@ -10,12 +10,87 @@ from jamdict import Jamdict
 from .addon_logging import log_action
 from .cache import resource_cache
 from .card_suspension_handler import suspend_note_cards
+from .context_sentence_tokenization import target_word_spans
 from .most_common_reading import get_most_common_reading
 from .tag_config import get_anki_tag
 from .tts import generate_tts_with_preset
 from .radical_decomposition import decompose
 from .utils import dedupe_pairs
 from .yomitan_sense_remapper import from_yomitan_tag, remap_sense_tag
+
+
+_HTML_TAG_PATTERN = re.compile(r"(<[^>]+>)")
+_PRE_HIGHLIGHTED_CONTEXT_PATTERN = re.compile(
+    r"<(?:b|strong|vocabulary)\b|class=[\"'][^\"']*(?:target-word|vocabulary-highlight|vocab-highlight)",
+    re.IGNORECASE,
+)
+
+
+def _highlight_text_spans(text, spans):
+    highlighted = []
+    cursor = 0
+
+    for span in spans:
+        start = span.start
+        end = span.end
+        highlighted.append(text[cursor:start])
+        highlighted.append(f'<span class="target-word inline-target">{text[start:end]}</span>')
+        cursor = end
+
+    highlighted.append(text[cursor:])
+    return "".join(highlighted)
+
+
+def _highlight_exact_context_matches(word, context):
+    escaped_word = re.escape(word)
+    highlighted_parts = []
+
+    for part in _HTML_TAG_PATTERN.split(context):
+        if not part:
+            continue
+
+        if _HTML_TAG_PATTERN.fullmatch(part):
+            highlighted_parts.append(part)
+            continue
+
+        highlighted_parts.append(
+            re.sub(
+                escaped_word,
+                f'<span class="target-word inline-target">{word}</span>',
+                part,
+            )
+        )
+
+    return "".join(highlighted_parts)
+
+
+def highlight_context_word(word, kana, context):
+    if not word or not context or _PRE_HIGHLIGHTED_CONTEXT_PATTERN.search(context):
+        return context
+
+    highlighted_parts = []
+    did_highlight = False
+
+    try:
+        for part in _HTML_TAG_PATTERN.split(context):
+            if not part:
+                continue
+
+            if _HTML_TAG_PATTERN.fullmatch(part):
+                highlighted_parts.append(part)
+                continue
+
+            spans = target_word_spans(part, word, kana)
+            highlighted_part = _highlight_text_spans(part, spans) if spans else part
+            highlighted_parts.append(highlighted_part)
+            did_highlight = did_highlight or bool(spans)
+    except ImportError:
+        highlighted_parts = []
+
+    if did_highlight:
+        return "".join(highlighted_parts)
+
+    return _highlight_exact_context_matches(word, context)
 
 
 def _normalize_meaning_text(value):
@@ -277,6 +352,7 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, context,
         else:
             kanji_names.append("")
     kanji_names_str = ", ".join(kanji_names)
+    highlighted_context = highlight_context_word(word, kana, context)
 
     model = col.models.by_name("Encountered Word Model")
     note = col.new_note(model)
@@ -290,7 +366,7 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, context,
         ", ".join(kanji_chars),
         kanji_names_str,
         "",
-        context, # context sentecnes
+        highlighted_context, # context sentences
         "",
         "",
         source,
