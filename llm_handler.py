@@ -64,13 +64,31 @@ def get_api_response(payload):
 
 def unload_llm_if_idle():
     model = get_llm_model()
-    if not model:
+    if not model or not is_llm_model_loaded(model):
         return
 
     try:
         subprocess.run(["lms", "unload", model], check=False)
     except OSError as e:
         print(f"Could not unload LM Studio model {model}: {e}")
+
+
+def is_llm_model_loaded(model=None):
+    model = model or get_llm_model()
+    if not model:
+        return False
+
+    try:
+        response = requests.get("http://localhost:1234/api/v1/models", timeout=2)
+        response.raise_for_status()
+    except requests.RequestException:
+        return False
+
+    for model_info in response.json().get("data", []):
+        if model_info.get("id") == model:
+            return model_info.get("state") == "loaded"
+
+    return False
 
 
 def extract_message_content(llm_response):
