@@ -15,7 +15,8 @@ from .most_common_reading import get_most_common_reading
 from .tag_config import get_anki_tag
 from .tts import generate_tts_with_preset
 from .radical_decomposition import decompose
-from .utils import dedupe_pairs
+from .utils import dedupe_pairs, first_reading
+from .vocabulary_mnemonics import vocabulary_needs_reading_mnemonic
 from .yomitan_sense_remapper import from_yomitan_tag, remap_sense_tag
 
 
@@ -179,7 +180,7 @@ def _format_word_details(entry, original_meaning=""):
         prefix = f"{tags} " if tags else ""
         items.append(f"<li>{prefix}{glosses}{xrefs}</li>")
 
-    reading = "|".join(str(kana_form) for kana_form in entry.kana_forms) if entry.kana_forms else ""
+    reading = "\n".join(str(kana_form) for kana_form in entry.kana_forms) if entry.kana_forms else ""
     return f'<ol class="meanings">{"".join(items)}</ol>', reading
 
 
@@ -378,11 +379,16 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, context,
     deck = col.decks.by_name("Encountered::Vocabulary")
     col.add_note(note, deck["id"])
 
+    if vocabulary_needs_reading_mnemonic(word, first_reading(kana), col=col):
+        note.add_tag(get_anki_tag("requires_vocabulary_reading_mnemonic"))
+        note.flush()
+        suspend_note_cards(note, "vocabulary reading mnemonic pending")
+
     if suspend:
         suspend_note_cards(note, "vocabulary setup incomplete")
 
     log_action(f"[ADD] Word card: {fields} {'(suspended)' if suspend else ''}")
-    generate_tts_with_preset(note, kana, "audio")
+    generate_tts_with_preset(note, first_reading(kana), "audio")
 
     return note
 

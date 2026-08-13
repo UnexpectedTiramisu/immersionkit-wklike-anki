@@ -10,6 +10,9 @@ from .paths import (
     LLM_PROMPT_TEMPLATE_PATH,
     LLM_SYSTEM_PROMPT_PATH,
     RADICALS_YAML_PATH,
+    VOCABULARY_LLM_PROMPT_TEMPLATE_PATH,
+    VOCABULARY_LLM_SYSTEM_PROMPT_PATH,
+    VOCABULARY_YAML_PATH,
 )
 
 yaml = YAML(typ="safe")
@@ -18,13 +21,35 @@ yaml.default_flow_style = False
 class ResourceCache:
     def __init__(self) -> None:
         self._known_kanji: Optional[dict[str, Any]] = None
+        self._known_vocabulary: Optional[dict[str, Any]] = None
         self._radicals_db: Optional[dict[str, list[str]]] = None
         self._radicals_by_id: Optional[dict[str, dict[str, Any]]] = None
         self._radicals_by_image_filename: Optional[dict[str, dict[str, Any]]] = None
         self._radicals_perceptual_hashes: Optional[dict[str, Any]] = None
         self._prompt_template: Optional[str] = None
         self._system_prompt: Optional[str] = None
+        self._vocabulary_prompt_template: Optional[str] = None
+        self._vocabulary_system_prompt: Optional[str] = None
         self._custom_reading_mnemonics: Optional[dict[str, Any]] = None
+
+    def load_vocabulary(self) -> dict[str, Any]:
+        print(f"[DEBUG] Loading known vocabulary from {VOCABULARY_YAML_PATH}")
+        if self._known_vocabulary is not None:
+            return self._known_vocabulary
+
+        if not os.path.exists(VOCABULARY_YAML_PATH):
+            print(f"[DEBUG] Vocabulary file not found at {VOCABULARY_YAML_PATH}")
+            self._known_vocabulary = {}
+            return self._known_vocabulary
+
+        with open(VOCABULARY_YAML_PATH, "r", encoding="utf-8") as f:
+            self._known_vocabulary = yaml.load(f) or {}
+            print("[Debug] Loaded vocabulary data.")
+
+        return self._known_vocabulary
+
+    def known_vocabulary(self) -> dict[str, Any]:
+        return self.load_vocabulary()
 
     def known_kanji(self) -> dict[str, Any]:
         print(f"[DEBUG] Loading known kanji from {KANJI_YAML_PATH}")
@@ -191,6 +216,18 @@ class ResourceCache:
                 self._system_prompt = f.read()
         return self._system_prompt
 
+    def vocabulary_prompt_template(self) -> str:
+        if self._vocabulary_prompt_template is None:
+            with open(VOCABULARY_LLM_PROMPT_TEMPLATE_PATH, "r", encoding="utf-8") as f:
+                self._vocabulary_prompt_template = f.read()
+        return self._vocabulary_prompt_template
+
+    def vocabulary_system_prompt(self) -> str:
+        if self._vocabulary_system_prompt is None:
+            with open(VOCABULARY_LLM_SYSTEM_PROMPT_PATH, "r", encoding="utf-8") as f:
+                self._vocabulary_system_prompt = f.read()
+        return self._vocabulary_system_prompt
+
     def custom_reading_mnemonics(self) -> dict[str, Any]:
         if self._custom_reading_mnemonics is not None:
             return self._custom_reading_mnemonics
@@ -231,12 +268,15 @@ class ResourceCache:
 
     def clear(self) -> None:
         self._known_kanji = None
+        self._known_vocabulary = None
         self._radicals_db = None
         self._radicals_by_id = None
         self._radicals_by_image_filename = None
         self._radicals_perceptual_hashes = None
         self._prompt_template = None
         self._system_prompt = None
+        self._vocabulary_prompt_template = None
+        self._vocabulary_system_prompt = None
         self._custom_reading_mnemonics = None
 
 

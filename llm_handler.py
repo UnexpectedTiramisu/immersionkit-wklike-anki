@@ -15,17 +15,43 @@ class HomophoneSetupCancelled(Exception):
     pass
 
 
+class HomophoneSetupSkipped(Exception):
+    pass
+
+
 def load_system_prompt():
     return resource_cache.system_prompt()
 
 def load_prompt_template():
     return resource_cache.prompt_template()
 
+def load_vocabulary_system_prompt():
+    return resource_cache.vocabulary_system_prompt()
+
+def load_vocabulary_prompt_template():
+    return resource_cache.vocabulary_prompt_template()
+
 def get_llm_meaning_reading_mnemonic(meaning, radicals, reading, reading_homophone):
     promptJson = {
         "model": get_llm_model(),
         "input": llm_prompt_from_template(meaning, radicals, reading, reading_homophone),
         "system_prompt": load_system_prompt(),
+        "temperature": 1,
+        "stream": False
+    }
+
+    return get_api_response(promptJson)
+
+def get_llm_vocabulary_reading_mnemonic(vocabulary, vocabulary_meaning, vocabulary_reading, reading_homophones):
+    promptJson = {
+        "model": get_llm_model(),
+        "input": vocabulary_llm_prompt_from_template(
+            vocabulary,
+            vocabulary_meaning,
+            vocabulary_reading,
+            reading_homophones,
+        ),
+        "system_prompt": load_vocabulary_system_prompt(),
         "temperature": 1,
         "stream": False
     }
@@ -42,6 +68,32 @@ def llm_prompt_from_template(meaning, radicals, reading, reading_homophone):
     print("Prompt: " + base_prompt)
 
     return base_prompt
+
+def vocabulary_llm_prompt_from_template(vocabulary, vocabulary_meaning, vocabulary_reading, reading_homophones):
+    base_prompt = load_vocabulary_prompt_template()
+    base_prompt = base_prompt.replace("{{vocabulary}}", vocabulary)
+    base_prompt = base_prompt.replace("{{vocabulary_meaning}}", vocabulary_meaning)
+    base_prompt = base_prompt.replace("{{vocabulary_reading}}", vocabulary_reading)
+    base_prompt = base_prompt.replace("{{reading_homophones}}", format_reading_homophones(reading_homophones))
+
+    print("Prompt: " + base_prompt)
+
+    return base_prompt
+
+def format_reading_homophones(reading_homophones):
+    if isinstance(reading_homophones, str):
+        return reading_homophones
+
+    lines = []
+    for homophone in reading_homophones:
+        reading = homophone.get("reading", "")
+        english_word = homophone.get("english_word", "")
+        if reading:
+            lines.append(f"{reading}: {english_word}")
+        else:
+            lines.append(english_word)
+
+    return "\n".join(line for line in lines if line)
 
 def get_api_response(payload):
     # check if api is running
@@ -111,57 +163,107 @@ def parse_mnemonic_response(content):
 
     return match.group("meaning").strip(), match.group("reading").strip()
 
+def parse_reading_mnemonic_response(content):
+    match = re.search(
+        r"^reading_mnemonic:\s*(?P<reading>.*)\s*$",
+        content,
+        flags=re.DOTALL | re.MULTILINE,
+    )
+
+    if not match:
+        raise ValueError(f"Could not parse vocabulary mnemonic response content: {content}")
+
+    return match.group("reading").strip()
+
+def extract_reading_parts(reading_mnemonic):
+    if not reading_mnemonic:
+        return None
+
+    pattern = r'<reading>(.*?)</reading>\s*(.*?)\s*\((.*?)\)'
+    match = re.search(pattern, reading_mnemonic)
+    if not match:
+        return None
+
+    reading_parts = [
+        match.group(1),
+        match.group(2),
+        match.group(3),
+    ]
+    reading_parts[1] = f"{reading_parts[0]}{reading_parts[1]}"
+    return reading_parts
+
+def custom_homophone_result(reading):
+    custom_mnemonics = resource_cache.custom_reading_mnemonics()
+    if reading not in custom_mnemonics:
+        return None
+
+    entry = custom_mnemonics[reading]
+    return {
+        'kanji': '',
+        'reading_parts': [
+            entry['homophone_part'],
+            entry['english_word'],
+            reading
+        ]
+    }
 
 def find_reading_homophone(reading, kanji_data, interactive=False):
     # First check custom reading mnemonics
-    custom_mnemonics = resource_cache.custom_reading_mnemonics()
-    if reading in custom_mnemonics:
-        entry = custom_mnemonics[reading]
-        return {
-            'kanji': '',  # Not needed for custom entries
-            'reading_parts': [
-                entry['homophone_part'],
-                entry['english_word'],
-                reading
-            ]
-        }
+    custom_result = custom_homophone_result(reading)
+    if custom_result:
+        return custom_result
 
     for kanji, data in kanji_data.items():
         if (reading in data.get('readings_on', []) or 
             reading in data.get('readings_kun', [])):
 
             # Get the reading mnemonic if it exists
-            reading_mnemonic = data.get('reading_mnemonic')
-            if reading_mnemonic:
-                # Extract content using regex pattern matching
-                import re
-                pattern = r'<reading>(.*?)</reading>\s*(.*?)\s*\((.*?)\)'
-                match = re.search(pattern, reading_mnemonic)
-
-                if match:
-                    # Create array with three members as specified
-                    reading_parts = [
-                        match.group(1),  # Content within <reading> tags
-                        match.group(2),  # Content between </reading> and (
-                        match.group(3)   # Content within parentheses
-                    ]
-
-                    reading_parts[1] = f"{reading_parts[0]}{reading_parts[1]}"
-
-                    return {
-                        'kanji': kanji,
-                        'reading_parts': reading_parts
-                    }
+            reading_parts = extract_reading_parts(data.get('reading_mnemonic'))
+            if reading_parts:
+                return {
+                    'kanji': kanji,
+                    'reading_parts': reading_parts
+                }
 
     if not interactive:
         return False
 
-    from .anki_ui.homophone_setup import HomophoneDialogCancelled, define_custom_homophone
+    from .anki_ui.homophone_setup import HomophoneDialogCancelled, HomophoneDialogSkipped, define_custom_homophone
 
     try:
         return define_custom_homophone(reading)
     except HomophoneDialogCancelled:
         raise HomophoneSetupCancelled()
+    except HomophoneDialogSkipped:
+        raise HomophoneSetupSkipped()
+
+def find_vocabulary_reading_homophone(word, reading, vocabulary_data, interactive=False):
+    custom_result = custom_homophone_result(reading)
+    if custom_result:
+        return custom_result
+
+    for _, data in vocabulary_data.items():
+        if data.get("word") != word:
+            continue
+
+        reading_parts = extract_reading_parts(data.get("reading_mnemonic"))
+        if reading_parts and reading_parts[2] == reading:
+            return {
+                'word': word,
+                'reading_parts': reading_parts
+            }
+
+    if not interactive:
+        return False
+
+    from .anki_ui.homophone_setup import HomophoneDialogCancelled, HomophoneDialogSkipped, define_custom_homophone
+
+    try:
+        return define_custom_homophone(reading, vocabulary=word, allow_skip=True)
+    except HomophoneDialogCancelled:
+        raise HomophoneSetupCancelled()
+    except HomophoneDialogSkipped:
+        raise HomophoneSetupSkipped()
 
 def tag_mnemonic_contents(mnemonic_str, search_term, tag, trailing_char_count=0, trailing_insert = ''):
     # Keep track of how much we've shifted the string
@@ -256,3 +358,74 @@ def get_reading_and_meaning_mnemonic(meaning: str, radicals: list[str], reading,
     meaning_response = tag_mnemonic_contents(meaning_response, meaning, "kanji")
 
     return meaning_response, reading_response
+
+def get_vocabulary_reading_mnemonic(
+    vocabulary: str,
+    vocabulary_meaning: str,
+    vocabulary_reading: str,
+    vocabulary_data,
+    interactive=False,
+):
+    print(f"Generating vocabulary reading mnemonic for {vocabulary} using reading {vocabulary_reading}")
+
+    if not vocabulary:
+        raise ValueError("Cannot generate vocabulary reading mnemonic for empty vocabulary.")
+
+    if not vocabulary_meaning:
+        raise ValueError("Cannot generate vocabulary reading mnemonic for empty meaning.")
+
+    if not vocabulary_reading:
+        raise ValueError("Cannot generate vocabulary reading mnemonic for empty reading.")
+
+    homophone_result = find_vocabulary_reading_homophone(
+        vocabulary,
+        vocabulary_reading,
+        vocabulary_data,
+        interactive=interactive,
+    )
+    if not homophone_result:
+        raise MissingReadingHomophoneError(f"Reading {vocabulary_reading} not found in vocabulary data for {vocabulary}")
+
+    reading_parts = homophone_result['reading_parts']
+    reading_homophone = reading_parts[1]
+    reading_homophones = [
+        {
+            "reading": reading_parts[2],
+            "english_word": reading_homophone,
+        }
+    ]
+
+    max_attempts = 2
+    reading_response = None
+
+    for attempt in range(max_attempts):
+        try:
+            llm_response = get_llm_vocabulary_reading_mnemonic(
+                vocabulary,
+                vocabulary_meaning,
+                vocabulary_reading,
+                reading_homophones,
+            )
+            print(f"LLM response: {llm_response}")
+            parseable_output = extract_message_content(llm_response)
+            print(f"Parseable content: {parseable_output}")
+            reading_response = parse_reading_mnemonic_response(parseable_output)
+            break
+        except Exception as e:
+            print(f"Attempt {attempt + 1} failed: {e}")
+            if attempt < max_attempts - 1:
+                print(f"Retrying...")
+                continue
+            else:
+                raise e
+
+    reading_response = tag_mnemonic_contents(
+        reading_response,
+        reading_homophone,
+        'reading',
+        trailing_char_count=len(reading_homophone) - len(reading_parts[0]),
+        trailing_insert=reading_parts[2],
+    )
+    reading_response = tag_mnemonic_contents(reading_response, vocabulary_meaning, 'vocabulary')
+
+    return reading_response

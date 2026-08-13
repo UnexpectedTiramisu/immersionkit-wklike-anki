@@ -12,13 +12,24 @@ from ..addon_config import (
 from ..addon_logging import log_action
 from ..cache import resource_cache
 from ..events import HOMOPHONE_CREATED, RADICAL_ASSIGNMENT_COMPLETED, publish, subscribe
-from ..llm_handler import HomophoneSetupCancelled, find_reading_homophone
-from ..mnemonics.service import is_kanji_note, mark_kanji_note_for_mnemonic_generation
+from ..card_suspension_handler import unsuspend_note_cards_if_ready
+from ..llm_handler import (
+    HomophoneSetupCancelled,
+    HomophoneSetupSkipped,
+    find_reading_homophone,
+    find_vocabulary_reading_homophone,
+)
+from ..mnemonics.service import (
+    is_kanji_note,
+    is_word_note,
+    mark_kanji_note_for_mnemonic_generation,
+    mark_word_note_for_mnemonic_generation,
+)
 from ..paths import CUSTOM_READING_MNEMONICS_PATH, LOGFILE_PATH
 from ..state import config, get_mode, get_wk_level, set_mode
 from ..system_ui.files import open_file
 from ..tag_config import get_anki_tag, get_keyboard_shortcut
-from ..utils import kata_to_hira
+from ..utils import first_reading, kata_to_hira
 from ..wk import change_wk_level
 from .radical_assignment_dialog import open_radical_assignment_dialog
 
@@ -42,7 +53,16 @@ def setup_menu(mw):
     def missing_homophone_note_ids():
         if not mw.col:
             return []
-        return mw.col.find_notes(f'tag:{manual_homophone_tag()} note:"Encountered Kanji Model"')
+
+        note_ids = mw.col.find_notes(f"tag:{manual_homophone_tag()}")
+        return [
+            note_id
+            for note_id in note_ids
+            if _is_note_missing_homophone_work(mw.col.get_note(note_id))
+        ]
+
+    def _is_note_missing_homophone_work(note):
+        return is_kanji_note(note) or is_word_note(note)
 
     def pending_radical_assignment_note_ids():
         if not mw.col:
@@ -86,18 +106,39 @@ def setup_menu(mw):
         tag = manual_homophone_tag()
         for note_id in missing_homophone_note_ids():
             note = mw.col.get_note(note_id)
-            reading = kata_to_hira(note["reading_on"]) if note["reading_on"] else note["reading_kun"]
-
-            try:
-                homophone = find_reading_homophone(reading, resource_cache.known_kanji(), interactive=True)
-                confirmed_homophone = find_reading_homophone(
+            if is_kanji_note(note):
+                reading = kata_to_hira(note["reading_on"]) if note["reading_on"] else note["reading_kun"]
+                find_homophone = lambda: find_reading_homophone(
                     reading,
                     resource_cache.known_kanji(),
                     interactive=True,
                 )
+            elif is_word_note(note):
+                reading = first_reading(note["readings"])
+                find_homophone = lambda: find_vocabulary_reading_homophone(
+                    note["word"],
+                    reading,
+                    resource_cache.known_vocabulary(),
+                    interactive=True,
+                )
+            else:
+                continue
+
+            try:
+                homophone = find_homophone()
+                confirmed_homophone = find_homophone()
             except HomophoneSetupCancelled:
                 log_action("[INFO] Missing homophone definition cancelled.")
                 break
+            except HomophoneSetupSkipped:
+                if is_word_note(note):
+                    note.remove_tag(tag)
+                    note.remove_tag(get_anki_tag("requires_vocabulary_reading_mnemonic"))
+                    mw.col.update_note(note)
+                    unsuspend_note_cards_if_ready(note)
+                    log_action(f"[INFO] Skipped vocabulary homophone definition for note: {note.id}")
+                    publish(HOMOPHONE_CREATED, note_id=note.id)
+                continue
 
             if homophone and confirmed_homophone:
                 note.remove_tag(tag)
@@ -152,6 +193,18 @@ def setup_menu(mw):
         note = card.note()
         return note if is_kanji_note(note) else None
 
+    def current_review_mnemonic_note():
+        if getattr(mw, "state", None) != "review":
+            return None
+
+        reviewer = getattr(mw, "reviewer", None)
+        card = getattr(reviewer, "card", None)
+        if card is None:
+            return None
+
+        note = card.note()
+        return note if is_kanji_note(note) or is_word_note(note) else None
+
     def redraw_current_review_card(note_id):
         if getattr(mw, "state", None) != "review":
             return
@@ -195,15 +248,20 @@ def setup_menu(mw):
         open_radical_assignment_dialog(parent=mw)
 
     def mark_current_review_card_for_mnemonics():
-        note = current_review_kanji_note()
+        note = current_review_mnemonic_note()
         if note is None:
             from aqt.utils import showWarning
 
-            showWarning("The current review card is not a kanji card.", parent=mw)
+            showWarning("The current review card is not a kanji or vocabulary card.", parent=mw)
             return
 
-        mark_kanji_note_for_mnemonic_generation(note)
-        advance_review_after_current_card_removed()
+        if is_kanji_note(note):
+            marked = mark_kanji_note_for_mnemonic_generation(note)
+        else:
+            marked = mark_word_note_for_mnemonic_generation(note)
+
+        if marked:
+            advance_review_after_current_card_removed()
 
     menu = QMenu("CardAutoGen", mw)
 

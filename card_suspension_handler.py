@@ -1,9 +1,10 @@
 from .addon_logging import log_action
 from .state import get_wk_level
-from .tag_config import get_autogeneration_exclude_tags, tag_prefix
+from .tag_config import get_anki_tag, get_autogeneration_exclude_tags, tag_prefix
 
 
 KANJI_NOTE_TYPE = "Encountered Kanji Model"
+WORD_NOTE_TYPE = "Encountered Word Model"
 MNEMONIC_FIELDS = ("meaning_mnemonic", "reading_mnemonic")
 
 
@@ -54,11 +55,19 @@ def blocking_reasons(note) -> list[str]:
             if field in note and not note[field]:
                 reasons.append(f"missing {field}")
 
+    if _is_word_note(note) and get_anki_tag("requires_vocabulary_reading_mnemonic") in tags:
+        if "reading_mnemonic" in note and not note["reading_mnemonic"]:
+            reasons.append("missing vocabulary reading_mnemonic")
+
     return reasons
 
 
 def _is_kanji_note(note) -> bool:
     return note is not None and note.note_type()["name"] == KANJI_NOTE_TYPE and "kanji" in note
+
+
+def _is_word_note(note) -> bool:
+    return note is not None and note.note_type()["name"] == WORD_NOTE_TYPE and "word" in note
 
 
 def is_note_available_for_current_level(tags) -> bool:

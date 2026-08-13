@@ -8,7 +8,12 @@ from .addon_config import (
 )
 from .lock_detection import is_system_locked
 from .llm_handler import unload_llm_if_idle
-from .mnemonics.service import find_kanji_notes_with_generatable_mnemonics, process_kanji_cards_for_mnemonics
+from .mnemonics.service import (
+    find_kanji_notes_with_generatable_mnemonics,
+    find_vocab_notes_with_generatable_mnemonics,
+    process_kanji_cards_for_mnemonics,
+    process_vocab_cards_for_mnemonics,
+)
 from .queue_processor import process_queued_notes
 from .state import config
 
@@ -31,6 +36,11 @@ def deferred_editing_queue():
             gen_mnemonics_note_ids = find_kanji_notes_with_generatable_mnemonics()
             process_kanji_cards_for_mnemonics(
                 gen_mnemonics_note_ids,
+                should_continue=_should_generate_mnemonics,
+            )
+            gen_vocab_mnemonics_note_ids = find_vocab_notes_with_generatable_mnemonics()
+            process_vocab_cards_for_mnemonics(
+                gen_vocab_mnemonics_note_ids,
                 should_continue=_should_generate_mnemonics,
             )
             if _should_unload_llm_when_generation_disallowed():

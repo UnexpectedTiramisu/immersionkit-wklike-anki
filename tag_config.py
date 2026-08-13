@@ -11,6 +11,7 @@ DEFAULT_ANKI_TAGS = {
     "requires_kanji": "requires_kanji_{kanji}",
     "requires_manual_radical_assignment": "requires_manual_radical_assignment",
     "requires_manual_homophone_config": "requires_manual_homophone_config",
+    "requires_vocabulary_reading_mnemonic": "requires_vocabulary_reading_mnemonic",
     "unlock_at_wk": "unlock_at_wk_{level}",
     "mnemonic_failed": "autocard_mnemonic_failed",
 }
