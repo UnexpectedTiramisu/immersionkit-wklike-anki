@@ -246,6 +246,8 @@ def _known_yaml_readings_for_kanji(kanji: str) -> set[str]:
     readings = set()
     for reading in resource_cache.kanji_readings(kanji):
         readings.update(_reading_variants(reading))
+    for reading in resource_cache.vocabulary_kanji_readings(kanji):
+        readings.update(_reading_variants(reading))
     return readings
 
 

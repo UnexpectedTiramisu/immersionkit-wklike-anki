@@ -504,6 +504,21 @@ class ResourceCache:
             return set()
         return set(entry.get("readings_on", []) or []) | set(entry.get("readings_kun", []) or [])
 
+    def vocabulary_kanji_readings(self, word: str) -> set[str]:
+        if self.sqlite_available():
+            with _connect_resource_database() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT reading
+                    FROM vocabulary_kanji_readings
+                    WHERE kanji = ?
+                    """,
+                    (word,),
+                ).fetchall()
+            return {row["reading"] for row in rows}
+
+        return set()
+
     def kanji_homophone(self, reading: str) -> Optional[dict[str, Any]]:
         if self.sqlite_available():
             with _connect_resource_database() as conn:
