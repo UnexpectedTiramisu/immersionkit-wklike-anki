@@ -18,30 +18,71 @@ from .paths import (
     VOCABULARY_LLM_SYSTEM_PROMPT_PATH,
     VOCABULARY_YAML_PATH,
 )
+from .utils import get_kanji_chars, kata_to_hira
 
 yaml = YAML(typ="safe")
 yaml.default_flow_style = False
 
 
 RESOURCE_DATABASE_SCHEMA_VERSION = 2
-_READING_MNEMONIC_PATTERN = re.compile(r"<reading>(.*?)</reading>\s*(.*?)\s*\((.*?)\)")
+_READING_TAG_PATTERN = re.compile(r"<reading>(.*?)</reading>", re.DOTALL)
+_READING_KANA_PATTERN = re.compile(r"\(([ぁ-ゖァ-ヺー.]+)\)")
+_HTML_TAG_PATTERN = re.compile(r"<[^>]+>")
+_TRAILING_READING_CONTEXT_PATTERN = re.compile(r"[\s\"'“”‘’.,!?;:。]+$")
 
 
 def extract_cached_reading_parts(reading_mnemonic: Optional[str]) -> Optional[list[str]]:
+    reading_parts = extract_cached_reading_parts_list(reading_mnemonic)
+    return reading_parts[0] if reading_parts else None
+
+
+def extract_cached_reading_parts_list(reading_mnemonic: Optional[str]) -> list[list[str]]:
     if not reading_mnemonic:
-        return None
+        return []
 
-    match = _READING_MNEMONIC_PATTERN.search(reading_mnemonic)
-    if not match:
-        return None
+    reading_parts = []
+    previous_reading_end = 0
+    for reading_match in _READING_KANA_PATTERN.finditer(reading_mnemonic):
+        mnemonic_text = reading_mnemonic[previous_reading_end : reading_match.start()]
+        tag_matches = list(_READING_TAG_PATTERN.finditer(mnemonic_text))
+        previous_reading_end = reading_match.end()
 
-    reading_parts = [
-        match.group(1),
-        match.group(2),
-        match.group(3),
-    ]
-    reading_parts[1] = f"{reading_parts[0]}{reading_parts[1]}"
+        if not tag_matches:
+            continue
+
+        first_tag = tag_matches[0]
+        last_tag = tag_matches[-1]
+        phrase_end = len(mnemonic_text) if len(tag_matches) == 1 else last_tag.end()
+        english_phrase = _strip_mnemonic_markup(mnemonic_text[first_tag.start() : phrase_end])
+        homophone_part = _strip_mnemonic_markup(first_tag.group(1))
+        reading = kata_to_hira(reading_match.group(1))
+
+        if not homophone_part or not english_phrase or not reading:
+            continue
+
+        reading_parts.append(
+            [
+                homophone_part,
+                english_phrase,
+                reading,
+            ]
+        )
     return reading_parts
+
+
+def _strip_mnemonic_markup(text: str) -> str:
+    text = _HTML_TAG_PATTERN.sub("", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return _TRAILING_READING_CONTEXT_PATTERN.sub("", text).strip()
+
+
+def _word_contains_literal_kana_reading(word: str, reading: str) -> bool:
+    if not word or not reading or not get_kanji_chars(word):
+        return False
+
+    normalized_reading = kata_to_hira(reading)
+    kana_tokens = re.findall(r"[ぁ-ゖァ-ヺー]+", word)
+    return normalized_reading in {kata_to_hira(token) for token in kana_tokens}
 
 
 def _connect_resource_database() -> sqlite3.Connection:
@@ -240,18 +281,22 @@ class ResourceCache:
                 (str(vocabulary_id), word),
             )
 
-            reading_parts = extract_cached_reading_parts(entry.get("reading_mnemonic"))
-            if not reading_parts:
+            extracted_reading_parts = extract_cached_reading_parts_list(entry.get("reading_mnemonic"))
+            if not extracted_reading_parts:
                 continue
 
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO vocabulary_homophones(
-                    reading, vocabulary_id, source_word, homophone_part, english_word, sort_order
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (reading_parts[2], str(vocabulary_id), word, reading_parts[0], reading_parts[1], sort_order),
-            )
+            for reading_parts in extracted_reading_parts:
+                if _word_contains_literal_kana_reading(word, reading_parts[2]):
+                    continue
+
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO vocabulary_homophones(
+                        reading, vocabulary_id, source_word, homophone_part, english_word, sort_order
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (reading_parts[2], str(vocabulary_id), word, reading_parts[0], reading_parts[1], sort_order),
+                )
 
     def _insert_radicals_data(self, conn: sqlite3.Connection, radicals_data: dict[str, Any]) -> None:
         for radical_id, entry in radicals_data.items():
