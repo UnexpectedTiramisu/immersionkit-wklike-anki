@@ -34,13 +34,18 @@ def vocabulary_reading_mnemonic_parts(word: str, reading: str, col=None) -> list
     ]
 
 
-def segment_vocabulary_reading(word: str, reading: str, col=None) -> list[VocabularyReadingPart]:
+def segment_vocabulary_reading(
+    word: str,
+    reading: str,
+    col=None,
+    kanji_readings_lookup=None,
+) -> list[VocabularyReadingPart]:
     if not word or not reading:
         return []
 
     normalized_reading = kata_to_hira(reading)
     tokens = _word_reading_tokens(word)
-    path = _segment_tokens(tokens, normalized_reading, col=col)
+    path = _segment_tokens(tokens, normalized_reading, col=col, kanji_readings_lookup=kanji_readings_lookup)
     if path is not None:
         return path
 
@@ -84,6 +89,7 @@ def _segment_tokens(
     reading: str,
     *,
     col=None,
+    kanji_readings_lookup=None,
 ) -> Optional[list[VocabularyReadingPart]]:
     def parse(token_index: int, reading_position: int) -> Optional[list[VocabularyReadingPart]]:
         if token_index == len(tokens):
@@ -116,7 +122,12 @@ def _segment_tokens(
         min_end = reading_position + 1
         for end_position in range(min_end, len(reading) + 1):
             span = reading[reading_position:end_position]
-            token_parts = _kanji_token_reading_parts(token_text, span, col=col)
+            token_parts = _kanji_token_reading_parts(
+                token_text,
+                span,
+                col=col,
+                kanji_readings_lookup=kanji_readings_lookup,
+            )
             rest = parse(token_index + 1, end_position)
             if token_parts is not None and rest is not None:
                 candidates.append([*token_parts, *rest])
@@ -129,12 +140,21 @@ def _segment_tokens(
     return parse(0, 0)
 
 
-def _kanji_token_reading_parts(token: str, reading: str, col=None) -> Optional[list[VocabularyReadingPart]]:
+def _kanji_token_reading_parts(
+    token: str,
+    reading: str,
+    col=None,
+    kanji_readings_lookup=None,
+) -> Optional[list[VocabularyReadingPart]]:
     if not reading:
         return None
 
     if len(token) == 1:
-        is_known = reading in _known_readings_for_kanji(token, col=col)
+        is_known = reading in _known_readings_for_kanji(
+            token,
+            col=col,
+            kanji_readings_lookup=kanji_readings_lookup,
+        )
         return [
             VocabularyReadingPart(
                 text=token,
@@ -144,7 +164,12 @@ def _kanji_token_reading_parts(token: str, reading: str, col=None) -> Optional[l
             )
         ]
 
-    known_parts = _compose_kanji_run_from_known_readings(token, reading, col=col)
+    known_parts = _compose_kanji_run_from_known_readings(
+        token,
+        reading,
+        col=col,
+        kanji_readings_lookup=kanji_readings_lookup,
+    )
     if known_parts is not None:
         return known_parts
 
@@ -163,13 +188,17 @@ def _compose_kanji_run_from_known_readings(
     reading: str,
     *,
     col=None,
+    kanji_readings_lookup=None,
 ) -> Optional[list[VocabularyReadingPart]]:
     def parse(char_index: int, reading_position: int) -> Optional[list[VocabularyReadingPart]]:
         if char_index == len(token):
             return [] if reading_position == len(reading) else None
 
         char = token[char_index]
-        candidates = sorted(_known_readings_for_kanji(char, col=col), key=lambda item: (-len(item), item))
+        candidates = sorted(
+            _known_readings_for_kanji(char, col=col, kanji_readings_lookup=kanji_readings_lookup),
+            key=lambda item: (-len(item), item),
+        )
         for candidate in candidates:
             if not reading.startswith(candidate, reading_position):
                 continue
@@ -202,9 +231,13 @@ def _segmentation_score(parts: list[VocabularyReadingPart]) -> tuple[int, int, i
     )
 
 
-def _known_readings_for_kanji(kanji: str, col=None) -> set[str]:
+def _known_readings_for_kanji(kanji: str, col=None, kanji_readings_lookup=None) -> set[str]:
     readings = set()
-    readings.update(_known_yaml_readings_for_kanji(kanji))
+    if kanji_readings_lookup is None:
+        readings.update(_known_yaml_readings_for_kanji(kanji))
+    else:
+        for reading in kanji_readings_lookup(kanji) or ():
+            readings.update(_reading_variants(reading))
     readings.update(_learned_note_readings_for_kanji(kanji, col=col))
     return {reading for reading in readings if reading}
 

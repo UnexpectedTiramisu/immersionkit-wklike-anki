@@ -18,13 +18,13 @@ from .paths import (
     VOCABULARY_LLM_SYSTEM_PROMPT_PATH,
     VOCABULARY_YAML_PATH,
 )
-from .utils import get_kanji_chars, kata_to_hira
+from .utils import first_reading, get_kanji_chars, kata_to_hira
 
 yaml = YAML(typ="safe")
 yaml.default_flow_style = False
 
 
-RESOURCE_DATABASE_SCHEMA_VERSION = 2
+RESOURCE_DATABASE_SCHEMA_VERSION = 3
 _READING_TAG_PATTERN = re.compile(r"<reading>(.*?)</reading>", re.DOTALL)
 _READING_KANA_PATTERN = re.compile(r"\(([ぁ-ゖァ-ヺー.]+)\)")
 _HTML_TAG_PATTERN = re.compile(r"<[^>]+>")
@@ -140,7 +140,7 @@ class ResourceCache:
             with conn:
                 self._create_schema(conn)
                 self._insert_kanji_data(conn, kanji_data)
-                self._insert_vocabulary_data(conn, vocabulary_data)
+                self._insert_vocabulary_data(conn, vocabulary_data, kanji_data=kanji_data)
                 self._insert_radicals_data(conn, radicals_data)
                 self._insert_custom_homophones(conn, custom_homophones)
                 conn.execute(f"PRAGMA user_version = {RESOURCE_DATABASE_SCHEMA_VERSION}")
@@ -192,6 +192,19 @@ class ResourceCache:
                 word TEXT NOT NULL
             );
             CREATE INDEX idx_vocabulary_word ON vocabulary(word);
+
+            CREATE TABLE vocabulary_kanji_readings (
+                kanji TEXT NOT NULL,
+                reading TEXT NOT NULL,
+                vocabulary_id TEXT NOT NULL,
+                source_word TEXT NOT NULL,
+                sort_order INTEGER NOT NULL,
+                PRIMARY KEY (kanji, reading, vocabulary_id)
+            );
+            CREATE INDEX idx_vocabulary_kanji_readings_kanji
+                ON vocabulary_kanji_readings(kanji, sort_order);
+            CREATE INDEX idx_vocabulary_kanji_readings_vocabulary_id
+                ON vocabulary_kanji_readings(vocabulary_id);
 
             CREATE TABLE vocabulary_homophones (
                 reading TEXT NOT NULL,
@@ -270,7 +283,14 @@ class ResourceCache:
                     (reading, str(kanji_id), reading_parts[0], reading_parts[1], sort_order),
                 )
 
-    def _insert_vocabulary_data(self, conn: sqlite3.Connection, vocabulary_data: dict[str, Any]) -> None:
+    def _insert_vocabulary_data(
+        self,
+        conn: sqlite3.Connection,
+        vocabulary_data: dict[str, Any],
+        kanji_data: Optional[dict[str, Any]] = None,
+    ) -> None:
+        kanji_readings_by_word = self._kanji_readings_by_word(kanji_data or {})
+
         for sort_order, (vocabulary_id, entry) in enumerate(vocabulary_data.items()):
             word = entry.get("word")
             if not word:
@@ -279,6 +299,15 @@ class ResourceCache:
             conn.execute(
                 "INSERT INTO vocabulary(id, word) VALUES (?, ?)",
                 (str(vocabulary_id), word),
+            )
+
+            self._insert_vocabulary_kanji_readings(
+                conn,
+                str(vocabulary_id),
+                word,
+                self._first_vocabulary_reading(entry),
+                sort_order,
+                kanji_readings_by_word.get,
             )
 
             extracted_reading_parts = extract_cached_reading_parts_list(entry.get("reading_mnemonic"))
@@ -297,6 +326,53 @@ class ResourceCache:
                     """,
                     (reading_parts[2], str(vocabulary_id), word, reading_parts[0], reading_parts[1], sort_order),
                 )
+
+    def _insert_vocabulary_kanji_readings(
+        self,
+        conn: sqlite3.Connection,
+        vocabulary_id: str,
+        word: str,
+        reading: str,
+        sort_order: int,
+        kanji_readings_lookup,
+    ) -> None:
+        if not reading or not get_kanji_chars(word):
+            return
+
+        from .vocabulary_mnemonics import segment_vocabulary_reading
+
+        for part in segment_vocabulary_reading(word, reading, kanji_readings_lookup=kanji_readings_lookup):
+            if part.kind != "kanji" or not part.text or not part.reading:
+                continue
+
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO vocabulary_kanji_readings(
+                    kanji, reading, vocabulary_id, source_word, sort_order
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (part.text, part.reading, vocabulary_id, word, sort_order),
+            )
+
+    def _first_vocabulary_reading(self, entry: dict[str, Any]) -> str:
+        readings = entry.get("readings")
+        if isinstance(readings, list):
+            return kata_to_hira(str(readings[0]).strip()) if readings else ""
+        return kata_to_hira(first_reading(str(readings or "")))
+
+    def _kanji_readings_by_word(self, kanji_data: dict[str, Any]) -> dict[str, set[str]]:
+        readings_by_word: dict[str, set[str]] = {}
+        for entry in kanji_data.values():
+            word = entry.get("word")
+            if not word:
+                continue
+
+            readings = readings_by_word.setdefault(word, set())
+            for reading in entry.get("readings_on", []) or []:
+                readings.add(str(reading))
+            for reading in entry.get("readings_kun", []) or []:
+                readings.add(str(reading))
+        return readings_by_word
 
     def _insert_radicals_data(self, conn: sqlite3.Connection, radicals_data: dict[str, Any]) -> None:
         for radical_id, entry in radicals_data.items():
