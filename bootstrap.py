@@ -5,7 +5,6 @@ from aqt import gui_hooks
 
 from .anki_ui.browser import setup_browser_menu
 from .anki_ui.menu import setup_menu
-from .cache import resource_cache
 from .queue_processor import on_note_added
 from .anki_ui.radical_assignment_dialog import install_radical_assignment_shutdown_hook
 from .review import setup_review_hook
@@ -22,6 +21,5 @@ def initialize():
 
     print("[DEBUG] Menu setup complete")
 
-    resource_cache.known_kanji()
     start_workers()
     setup_review_hook()

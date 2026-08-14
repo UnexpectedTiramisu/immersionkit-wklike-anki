@@ -208,19 +208,12 @@ def card_exists(col, model_name, field_name, value, subdeck_specifier=""):
 
 def should_create_kanji_card(char):
     """Determine if we should create a kanji card."""
-    kanji_data = resource_cache.known_kanji()
-    if char not in [entry["word"] for entry in kanji_data.values()]:
-        return True
-    return False
+    return not resource_cache.kanji_exists(char)
 
 
 def get_kanji_level(char):
     """Get the WK level for a kanji, returning None if the kanji is unknown."""
-    kanji_data = resource_cache.known_kanji()
-    for entry in kanji_data.values():
-        if entry["word"] == char:
-            return entry.get("wk_level")
-    return None
+    return resource_cache.kanji_level(char)
 
 
 def _set_note_fields(note, fields):

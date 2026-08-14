@@ -1,3 +1,6 @@
+from dataclasses import dataclass
+from typing import Optional
+
 from .cache import resource_cache
 from .utils import get_kanji_chars, kata_to_hira
 
@@ -5,46 +8,198 @@ from .utils import get_kanji_chars, kata_to_hira
 KANJI_NOTE_TYPE = "Encountered Kanji Model"
 
 
+@dataclass(frozen=True)
+class VocabularyReadingPart:
+    text: str
+    reading: str
+    kind: str
+    needs_mnemonic: bool
+
+
 def vocabulary_needs_reading_mnemonic(word: str, reading: str, col=None) -> bool:
     if not word or not reading:
         return False
 
-    normalized_reading = kata_to_hira(reading)
     if not get_kanji_chars(word):
         return False
 
-    return not _can_compose_reading_from_known_parts(word, normalized_reading, col=col)
+    return any(part.needs_mnemonic for part in segment_vocabulary_reading(word, reading, col=col))
 
 
-def _can_compose_reading_from_known_parts(word: str, reading: str, col=None) -> bool:
-    positions = {0}
+def vocabulary_reading_mnemonic_parts(word: str, reading: str, col=None) -> list[VocabularyReadingPart]:
+    return [
+        part
+        for part in segment_vocabulary_reading(word, reading, col=col)
+        if part.needs_mnemonic and part.reading
+    ]
 
-    for char in word:
-        next_positions = set()
 
-        if _is_kana(char):
-            normalized_char = kata_to_hira(char)
-            for position in positions:
-                if reading.startswith(normalized_char, position):
-                    next_positions.add(position + len(normalized_char))
-        elif _is_kanji(char):
-            candidates = _known_readings_for_kanji(char, col=col)
-            if not candidates:
-                return False
+def segment_vocabulary_reading(word: str, reading: str, col=None) -> list[VocabularyReadingPart]:
+    if not word or not reading:
+        return []
 
-            for position in positions:
-                for candidate in candidates:
-                    if reading.startswith(candidate, position):
-                        next_positions.add(position + len(candidate))
+    normalized_reading = kata_to_hira(reading)
+    tokens = _word_reading_tokens(word)
+    path = _segment_tokens(tokens, normalized_reading, col=col)
+    if path is not None:
+        return path
+
+    kanji = get_kanji_chars(word)
+    if not kanji:
+        return []
+
+    return [
+        VocabularyReadingPart(
+            text=kanji,
+            reading=normalized_reading,
+            kind="compound",
+            needs_mnemonic=True,
+        )
+    ]
+
+
+def _word_reading_tokens(word: str) -> list[tuple[str, str]]:
+    tokens: list[tuple[str, str]] = []
+    index = 0
+    while index < len(word):
+        char = word[index]
+        if _is_kanji(char):
+            start = index
+            while index < len(word) and _is_kanji(word[index]):
+                index += 1
+            tokens.append(("kanji", word[start:index]))
+        elif _is_kana(char):
+            start = index
+            while index < len(word) and _is_kana(word[index]):
+                index += 1
+            tokens.append(("kana", word[start:index]))
         else:
-            next_positions = positions
+            tokens.append(("other", char))
+            index += 1
+    return tokens
 
-        if not next_positions:
-            return False
 
-        positions = next_positions
+def _segment_tokens(
+    tokens: list[tuple[str, str]],
+    reading: str,
+    *,
+    col=None,
+) -> Optional[list[VocabularyReadingPart]]:
+    def parse(token_index: int, reading_position: int) -> Optional[list[VocabularyReadingPart]]:
+        if token_index == len(tokens):
+            return [] if reading_position == len(reading) else None
 
-    return len(reading) in positions
+        token_kind, token_text = tokens[token_index]
+        if token_kind == "other":
+            return parse(token_index + 1, reading_position)
+
+        if token_kind == "kana":
+            token_reading = kata_to_hira(token_text)
+            if not reading.startswith(token_reading, reading_position):
+                return None
+
+            rest = parse(token_index + 1, reading_position + len(token_reading))
+            if rest is None:
+                return None
+
+            return [
+                VocabularyReadingPart(
+                    text=token_text,
+                    reading=token_reading,
+                    kind="kana",
+                    needs_mnemonic=False,
+                ),
+                *rest,
+            ]
+
+        candidates: list[list[VocabularyReadingPart]] = []
+        min_end = reading_position + 1
+        for end_position in range(min_end, len(reading) + 1):
+            span = reading[reading_position:end_position]
+            token_parts = _kanji_token_reading_parts(token_text, span, col=col)
+            rest = parse(token_index + 1, end_position)
+            if token_parts is not None and rest is not None:
+                candidates.append([*token_parts, *rest])
+
+        if not candidates:
+            return None
+
+        return min(candidates, key=_segmentation_score)
+
+    return parse(0, 0)
+
+
+def _kanji_token_reading_parts(token: str, reading: str, col=None) -> Optional[list[VocabularyReadingPart]]:
+    if not reading:
+        return None
+
+    if len(token) == 1:
+        is_known = reading in _known_readings_for_kanji(token, col=col)
+        return [
+            VocabularyReadingPart(
+                text=token,
+                reading=reading,
+                kind="kanji",
+                needs_mnemonic=not is_known,
+            )
+        ]
+
+    known_parts = _compose_kanji_run_from_known_readings(token, reading, col=col)
+    if known_parts is not None:
+        return known_parts
+
+    return [
+        VocabularyReadingPart(
+            text=token,
+            reading=reading,
+            kind="compound",
+            needs_mnemonic=True,
+        )
+    ]
+
+
+def _compose_kanji_run_from_known_readings(
+    token: str,
+    reading: str,
+    *,
+    col=None,
+) -> Optional[list[VocabularyReadingPart]]:
+    def parse(char_index: int, reading_position: int) -> Optional[list[VocabularyReadingPart]]:
+        if char_index == len(token):
+            return [] if reading_position == len(reading) else None
+
+        char = token[char_index]
+        candidates = sorted(_known_readings_for_kanji(char, col=col), key=lambda item: (-len(item), item))
+        for candidate in candidates:
+            if not reading.startswith(candidate, reading_position):
+                continue
+
+            rest = parse(char_index + 1, reading_position + len(candidate))
+            if rest is None:
+                continue
+
+            return [
+                VocabularyReadingPart(
+                    text=char,
+                    reading=candidate,
+                    kind="kanji",
+                    needs_mnemonic=False,
+                ),
+                *rest,
+            ]
+
+        return None
+
+    return parse(0, 0)
+
+
+def _segmentation_score(parts: list[VocabularyReadingPart]) -> tuple[int, int, int]:
+    mnemonic_parts = [part for part in parts if part.needs_mnemonic]
+    return (
+        len(mnemonic_parts),
+        sum(len(part.reading) for part in mnemonic_parts),
+        len(parts),
+    )
 
 
 def _known_readings_for_kanji(kanji: str, col=None) -> set[str]:
@@ -55,18 +210,10 @@ def _known_readings_for_kanji(kanji: str, col=None) -> set[str]:
 
 
 def _known_yaml_readings_for_kanji(kanji: str) -> set[str]:
-    for _, data in resource_cache.known_kanji().items():
-        if data.get("word") != kanji:
-            continue
-
-        readings = set()
-        for reading in data.get("readings_on", []):
-            readings.update(_reading_variants(reading))
-        for reading in data.get("readings_kun", []):
-            readings.update(_reading_variants(reading))
-        return readings
-
-    return set()
+    readings = set()
+    for reading in resource_cache.kanji_readings(kanji):
+        readings.update(_reading_variants(reading))
+    return readings
 
 
 def _learned_note_readings_for_kanji(kanji: str, col=None) -> set[str]:

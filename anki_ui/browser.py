@@ -8,7 +8,7 @@ from ..cache import resource_cache
 from ..llm_handler import (
     HomophoneSetupCancelled,
     find_reading_homophone,
-    find_vocabulary_reading_homophone,
+    find_vocabulary_reading_homophones,
     get_reading_and_meaning_mnemonic,
     get_vocabulary_reading_mnemonic,
 )
@@ -168,14 +168,16 @@ def setup_browser_menu(browser: aqt.browser.Browser):
 
         homophone = None
         if is_kanji_note(note):
-            homophone = find_reading_homophone(reading, resource_cache.known_kanji(), interactive=False)
+            homophone = find_reading_homophone(reading, resource_cache, interactive=False)
         elif is_word_note(note):
-            homophone = find_vocabulary_reading_homophone(
+            homophones = find_vocabulary_reading_homophones(
                 note["word"],
                 reading,
-                resource_cache.known_vocabulary(),
+                resource_cache,
                 interactive=False,
+                col=getattr(note, "col", None),
             )
+            homophone = homophones[0] if homophones else None
 
         if not homophone:
             return "", ""
@@ -268,7 +270,7 @@ def setup_browser_menu(browser: aqt.browser.Browser):
                         edited_meaning,
                         edited_radicals,
                         edited_reading,
-                        resource_cache.known_kanji(),
+                        resource_cache,
                         interactive=True,
                     )
 
@@ -372,8 +374,9 @@ def setup_browser_menu(browser: aqt.browser.Browser):
                         word,
                         edited_meaning,
                         edited_reading,
-                        resource_cache.known_vocabulary(),
+                        resource_cache,
                         interactive=True,
+                        col=browser.mw.col,
                     )
 
                     note["reading_mnemonic"] = reading_mnemonic

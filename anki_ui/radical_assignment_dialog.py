@@ -565,19 +565,9 @@ def _review_item_from_note(note) -> KanjiReviewItem:
 
 def _all_manual_radicals(query: str = "") -> list[RadicalAssignment]:
     radicals: list[RadicalAssignment] = []
-    for radical_id, entry in resource_cache.radical_entries().items():
+    for radical_id, entry in resource_cache.search_radical_entries(query).items():
         meanings = entry.get("meanings") or []
         name = meanings[0] if meanings else "?"
-        search_blob = " ".join(
-            [
-                str(radical_id),
-                entry.get("word") or "",
-                entry.get("image_filename") or "",
-                " ".join(str(meaning) for meaning in meanings),
-            ]
-        ).casefold()
-        if query and query not in search_blob:
-            continue
 
         radicals.append(
             RadicalAssignment(

@@ -5,6 +5,8 @@ import re
 
 from .cache import resource_cache
 from .tag_config import get_llm_model
+from .utils import kata_to_hira
+from .vocabulary_mnemonics import vocabulary_reading_mnemonic_parts
 
 
 class MissingReadingHomophoneError(Exception):
@@ -208,22 +210,13 @@ def custom_homophone_result(reading):
     }
 
 def find_reading_homophone(reading, kanji_data, interactive=False):
-    # First check custom reading mnemonics
+    homophone = kanji_data.kanji_homophone(reading)
+    if homophone:
+        return homophone
+
     custom_result = custom_homophone_result(reading)
     if custom_result:
         return custom_result
-
-    for kanji, data in kanji_data.items():
-        if (reading in data.get('readings_on', []) or 
-            reading in data.get('readings_kun', [])):
-
-            # Get the reading mnemonic if it exists
-            reading_parts = extract_reading_parts(data.get('reading_mnemonic'))
-            if reading_parts:
-                return {
-                    'kanji': kanji,
-                    'reading_parts': reading_parts
-                }
 
     if not interactive:
         return False
@@ -238,20 +231,13 @@ def find_reading_homophone(reading, kanji_data, interactive=False):
         raise HomophoneSetupSkipped()
 
 def find_vocabulary_reading_homophone(word, reading, vocabulary_data, interactive=False):
+    homophone = vocabulary_data.vocabulary_homophone(reading)
+    if homophone:
+        return homophone
+
     custom_result = custom_homophone_result(reading)
     if custom_result:
         return custom_result
-
-    for _, data in vocabulary_data.items():
-        if data.get("word") != word:
-            continue
-
-        reading_parts = extract_reading_parts(data.get("reading_mnemonic"))
-        if reading_parts and reading_parts[2] == reading:
-            return {
-                'word': word,
-                'reading_parts': reading_parts
-            }
 
     if not interactive:
         return False
@@ -264,6 +250,29 @@ def find_vocabulary_reading_homophone(word, reading, vocabulary_data, interactiv
         raise HomophoneSetupCancelled()
     except HomophoneDialogSkipped:
         raise HomophoneSetupSkipped()
+
+
+def vocabulary_homophone_target_readings(word, reading, col=None):
+    mnemonic_parts = vocabulary_reading_mnemonic_parts(word, reading, col=col)
+    target_readings = [part.reading for part in mnemonic_parts if part.reading]
+    if not target_readings:
+        target_readings = [kata_to_hira(reading)]
+    return list(dict.fromkeys(target_readings))
+
+
+def find_vocabulary_reading_homophones(word, reading, vocabulary_data, interactive=False, col=None):
+    results = []
+    for target_reading in vocabulary_homophone_target_readings(word, reading, col=col):
+        homophone_result = find_vocabulary_reading_homophone(
+            word,
+            target_reading,
+            vocabulary_data,
+            interactive=interactive,
+        )
+        if not homophone_result:
+            return False
+        results.append(homophone_result)
+    return results
 
 def tag_mnemonic_contents(mnemonic_str, search_term, tag, trailing_char_count=0, trailing_insert = ''):
     # Keep track of how much we've shifted the string
@@ -365,6 +374,7 @@ def get_vocabulary_reading_mnemonic(
     vocabulary_reading: str,
     vocabulary_data,
     interactive=False,
+    col=None,
 ):
     print(f"Generating vocabulary reading mnemonic for {vocabulary} using reading {vocabulary_reading}")
 
@@ -377,22 +387,25 @@ def get_vocabulary_reading_mnemonic(
     if not vocabulary_reading:
         raise ValueError("Cannot generate vocabulary reading mnemonic for empty reading.")
 
-    homophone_result = find_vocabulary_reading_homophone(
+    homophone_results = find_vocabulary_reading_homophones(
         vocabulary,
         vocabulary_reading,
         vocabulary_data,
         interactive=interactive,
+        col=col,
     )
-    if not homophone_result:
-        raise MissingReadingHomophoneError(f"Reading {vocabulary_reading} not found in vocabulary data for {vocabulary}")
+    if not homophone_results:
+        target_readings = ", ".join(vocabulary_homophone_target_readings(vocabulary, vocabulary_reading, col=col))
+        raise MissingReadingHomophoneError(
+            f"Reading segment(s) {target_readings} not found in vocabulary data for {vocabulary} ({vocabulary_reading})"
+        )
 
-    reading_parts = homophone_result['reading_parts']
-    reading_homophone = reading_parts[1]
     reading_homophones = [
         {
-            "reading": reading_parts[2],
-            "english_word": reading_homophone,
+            "reading": homophone_result["reading_parts"][2],
+            "english_word": homophone_result["reading_parts"][1],
         }
+        for homophone_result in homophone_results
     ]
 
     max_attempts = 2
@@ -419,13 +432,16 @@ def get_vocabulary_reading_mnemonic(
             else:
                 raise e
 
-    reading_response = tag_mnemonic_contents(
-        reading_response,
-        reading_homophone,
-        'reading',
-        trailing_char_count=len(reading_homophone) - len(reading_parts[0]),
-        trailing_insert=reading_parts[2],
-    )
+    for homophone_result in homophone_results:
+        reading_parts = homophone_result["reading_parts"]
+        reading_homophone = reading_parts[1]
+        reading_response = tag_mnemonic_contents(
+            reading_response,
+            reading_homophone,
+            'reading',
+            trailing_char_count=len(reading_homophone) - len(reading_parts[0]),
+            trailing_insert=reading_parts[2],
+        )
     reading_response = tag_mnemonic_contents(reading_response, vocabulary_meaning, 'vocabulary')
 
     return reading_response

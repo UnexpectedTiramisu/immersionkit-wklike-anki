@@ -219,7 +219,7 @@ def process_kanji_cards_for_mnemonics(
                 meaning,
                 note["radicals_names"].split(", "),
                 reading_for_mnemonic,
-                resource_cache.known_kanji(),
+                resource_cache,
             )
 
             note["meaning_mnemonic"] = meaning_mnemonic
@@ -289,7 +289,8 @@ def process_vocab_cards_for_mnemonics(
                 word,
                 vocabulary_meaning,
                 reading_for_mnemonic,
-                resource_cache.known_vocabulary(),
+                resource_cache,
+                col=col,
             )
 
             note["reading_mnemonic"] = reading_mnemonic
