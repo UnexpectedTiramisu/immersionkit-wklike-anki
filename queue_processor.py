@@ -125,6 +125,7 @@ def process_queued_notes():
                 col,
                 suspend=suspend,
                 tags=tags,
+                source_tags=note.tags,
             )
 
             # todo now that cards are no longer deleted from staging, preserve original is ignored

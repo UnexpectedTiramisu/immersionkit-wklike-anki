@@ -15,9 +15,11 @@ from .most_common_reading import get_most_common_reading
 from .tag_config import get_anki_tag
 from .tts import generate_tts_with_preset
 from .radical_decomposition import decompose
-from .utils import dedupe_pairs, first_reading
+from .utils import dedupe_pairs, first_reading, kata_to_hira
+from .vocabulary_meaning_formatter import format_vocabulary_meaning
+from .vocabulary_meaning_formatter.base import format_sense_tags
 from .vocabulary_mnemonics import vocabulary_needs_reading_mnemonic
-from .yomitan_sense_remapper import from_yomitan_tag, remap_sense_tag
+from .yomitan_sense_remapper import remap_sense_tag
 
 
 _HTML_TAG_PATTERN = re.compile(r"(<[^>]+>)")
@@ -115,15 +117,36 @@ def _entry_match_score(entry, original_meaning):
     return len(original_words & entry_words)
 
 
-def _best_word_entry(jam, word, original_meaning):
-    result = jam.lookup(word)
-    if not result.entries:
+def _lookup_word_candidates(word, original_meaning, extra_candidates=None):
+    candidates = []
+
+    for candidate in (word, kata_to_hira(word), *(extra_candidates or [])):
+        if candidate and candidate not in candidates:
+            candidates.append(candidate)
+
+    also_written_match = re.search(r"(?i)also written:\s*([^<\n]+)", original_meaning or "")
+    if also_written_match:
+        for candidate in re.split(r"[,;、]\s*", also_written_match.group(1)):
+            candidate = candidate.strip()
+            if candidate and candidate not in candidates:
+                candidates.append(candidate)
+
+    return candidates
+
+
+def _best_word_entry(jam, word, original_meaning, extra_candidates=None):
+    entries = []
+    for candidate in _lookup_word_candidates(word, original_meaning, extra_candidates):
+        result = jam.lookup(candidate)
+        entries.extend(entry for entry in result.entries if entry not in entries)
+
+    if not entries:
         return None
 
     if not original_meaning:
-        return result.entries[0]
+        return entries[0]
 
-    return max(result.entries, key=lambda entry: _entry_match_score(entry, original_meaning))
+    return max(entries, key=lambda entry: _entry_match_score(entry, original_meaning))
 
 
 def _sense_tags(sense):
@@ -134,26 +157,6 @@ def _sense_tags(sense):
             if label not in tags:
                 tags.append(label)
     return tags
-
-
-def _format_sense_tags(tags):
-    if not tags:
-        return ""
-
-    formatted_tags = []
-    for tag in tags:
-        label = html.escape(tag)
-        tooltip = from_yomitan_tag(tag)
-        if tooltip == tag:
-            formatted_tags.append(f'<span class="meaning-tag">{label}</span>')
-            continue
-
-        escaped_tooltip = html.escape(tooltip, quote=True)
-        formatted_tags.append(
-            f'<span class="meaning-tag" data-tooltip="{escaped_tooltip}" '
-            f'tabindex="0">{label}</span>'
-        )
-    return " | ".join(formatted_tags)
 
 
 def _format_xref_meaning(xref):
@@ -167,7 +170,7 @@ def _format_word_details(entry, original_meaning=""):
 
     items = []
     for sense in entry.senses:
-        tags = _format_sense_tags(_sense_tags(sense))
+        tags = format_sense_tags(_sense_tags(sense))
         glosses = "; ".join(html.escape(str(gloss)) for gloss in sense.gloss)
         xref_values = [
             xref
@@ -326,7 +329,18 @@ def create_kanji_card(kanji_char, col, tags=None, update_note=None):
     return note
 
 
-def create_word_card(word, kana, kanji_chars, original_meaning, source, context, col, suspend=False, tags=None):
+def create_word_card(
+    word,
+    kana,
+    kanji_chars,
+    original_meaning,
+    source,
+    context,
+    col,
+    suspend=False,
+    tags=None,
+    source_tags=None,
+):
     """Create a new Anki card using the Encountered Word Model."""
     if card_exists(col, "Encountered Word Model", "word", word):
         log_action(f"[SKIP] Word card for '{word}' already exists.")
@@ -334,8 +348,10 @@ def create_word_card(word, kana, kanji_chars, original_meaning, source, context,
 
     jam = Jamdict()
 
-    entry = _best_word_entry(jam, word, original_meaning)
-    meanings, dictionary_kana = _format_word_details(entry, original_meaning)
+    formatted_meaning = format_vocabulary_meaning(source, source_tags, original_meaning)
+    entry = _best_word_entry(jam, word, original_meaning, formatted_meaning.lookup_candidates)
+    dictionary_meanings, dictionary_kana = _format_word_details(entry, original_meaning)
+    meanings = formatted_meaning.html or dictionary_meanings
 
     if not kana:
         kana = dictionary_kana
