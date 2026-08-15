@@ -1,5 +1,7 @@
 from dataclasses import dataclass
+from itertools import product
 from typing import Optional
+import unicodedata
 
 from .cache import resource_cache
 from .utils import get_kanji_chars, kata_to_hira
@@ -164,14 +166,15 @@ def _kanji_token_reading_parts(
             )
         ]
 
-    known_parts = _compose_kanji_run_from_known_readings(
+    known_parts = _compose_kanji_run_reading_parts(
         token,
         reading,
         col=col,
         kanji_readings_lookup=kanji_readings_lookup,
     )
     if known_parts is not None:
-        return known_parts
+        if any(not part.needs_mnemonic for part in known_parts):
+            return known_parts
 
     return [
         VocabularyReadingPart(
@@ -183,7 +186,7 @@ def _kanji_token_reading_parts(
     ]
 
 
-def _compose_kanji_run_from_known_readings(
+def _compose_kanji_run_reading_parts(
     token: str,
     reading: str,
     *,
@@ -195,10 +198,12 @@ def _compose_kanji_run_from_known_readings(
             return [] if reading_position == len(reading) else None
 
         char = token[char_index]
+        remaining_chars = len(token) - char_index - 1
         candidates = sorted(
             _known_readings_for_kanji(char, col=col, kanji_readings_lookup=kanji_readings_lookup),
             key=lambda item: (-len(item), item),
         )
+        paths: list[list[VocabularyReadingPart]] = []
         for candidate in candidates:
             if not reading.startswith(candidate, reading_position):
                 continue
@@ -207,7 +212,7 @@ def _compose_kanji_run_from_known_readings(
             if rest is None:
                 continue
 
-            return [
+            paths.append([
                 VocabularyReadingPart(
                     text=char,
                     reading=candidate,
@@ -215,7 +220,27 @@ def _compose_kanji_run_from_known_readings(
                     needs_mnemonic=False,
                 ),
                 *rest,
-            ]
+            ])
+
+        max_unknown_end = len(reading) - remaining_chars
+        for end_position in range(reading_position + 1, max_unknown_end + 1):
+            span = reading[reading_position:end_position]
+            rest = parse(char_index + 1, end_position)
+            if rest is None:
+                continue
+
+            paths.append([
+                VocabularyReadingPart(
+                    text=char,
+                    reading=span,
+                    kind="kanji",
+                    needs_mnemonic=True,
+                ),
+                *rest,
+            ])
+
+        if paths:
+            return min(paths, key=_segmentation_score)
 
         return None
 
@@ -279,6 +304,29 @@ def _reading_variants(reading: str) -> set[str]:
     if "." in normalized:
         variants.add(normalized.split(".", 1)[0])
         variants.add(normalized.replace(".", ""))
+
+    for variant in tuple(variants):
+        variants.update(_kana_voice_variants(variant))
+
+    return variants
+
+
+def _kana_voice_variants(reading: str) -> set[str]:
+    char_variants = [_kana_char_voice_variants(char) for char in reading]
+    return {"".join(chars) for chars in product(*char_variants)}
+
+
+def _kana_char_voice_variants(char: str) -> set[str]:
+    variants = {char}
+    decomposed = unicodedata.normalize("NFD", char)
+    base = decomposed[0]
+    if base != char:
+        variants.add(base)
+
+    for mark in ("\u3099", "\u309a"):
+        voiced = unicodedata.normalize("NFC", base + mark)
+        if voiced != base and len(voiced) == 1 and _is_kana(voiced):
+            variants.add(voiced)
 
     return variants
 
