@@ -11,7 +11,7 @@ You will receive one vocabulary item with these fields:
 
 Your task is to produce one mnemonic string:
 
-1. reading_mnemonic
+1. reading_mnemonic: the mnemonic
 
 You are not writing etymology. You are writing a memory aid.
 
