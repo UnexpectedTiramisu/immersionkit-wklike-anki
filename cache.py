@@ -2,8 +2,9 @@ import os
 import re
 import sqlite3
 import tempfile
+from contextlib import contextmanager
 from io import StringIO
-from typing import Any, Optional, overload, Union
+from typing import Any, Iterator, Optional, overload, Union
 
 from ruamel.yaml import YAML
 
@@ -85,10 +86,14 @@ def _word_contains_literal_kana_reading(word: str, reading: str) -> bool:
     return normalized_reading in {kata_to_hira(token) for token in kana_tokens}
 
 
-def _connect_resource_database() -> sqlite3.Connection:
+@contextmanager
+def _connect_resource_database() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(RESOURCE_DATABASE_PATH)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 class ResourceCache:
     def __init__(self) -> None:
