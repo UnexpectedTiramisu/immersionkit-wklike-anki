@@ -7,8 +7,6 @@ from ..addon_logging import log_action
 from ..cache import resource_cache
 from ..llm_handler import (
     HomophoneSetupCancelled,
-    find_reading_homophone,
-    find_vocabulary_reading_homophones,
     get_reading_and_meaning_mnemonic,
     get_vocabulary_reading_mnemonic,
 )
@@ -162,40 +160,8 @@ def setup_browser_menu(browser: aqt.browser.Browser):
 
         showWarning("The selected note is not a kanji or vocabulary card.")
 
-    def _homophone_fields_for_reading(note, reading):
-        if not reading:
-            return "", ""
-
-        homophone = None
-        if is_kanji_note(note):
-            homophone = find_reading_homophone(reading, resource_cache, interactive=False)
-        elif is_word_note(note):
-            homophones = find_vocabulary_reading_homophones(
-                note["word"],
-                reading,
-                resource_cache,
-                interactive=False,
-                col=getattr(note, "col", None),
-            )
-            homophone = homophones[0] if homophones else None
-
-        if not homophone:
-            return "", ""
-
-        reading_parts = homophone["reading_parts"]
-        return reading_parts[1], reading_parts[0]
-
-    def _store_custom_homophone_if_present(reading, homophone_word, homophone_part):
-        homophone_word = homophone_word.strip()
-        homophone_part = homophone_part.strip()
-        if not homophone_word and not homophone_part:
-            return
-
-        resource_cache.set_custom_reading_mnemonic(reading, homophone_word, homophone_part)
-
     def _open_single_kanji_mnemonic_dialog(note):
-        from aqt.qt import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QTextEdit, QVBoxLayout, Qt
-        from aqt.utils import showWarning
+        from aqt.qt import QDialog, QDialogButtonBox, QLabel, QTextEdit, QVBoxLayout, Qt
 
         dialog = QDialog(browser)
         dialog.setWindowTitle("Edit Kanji Mnemonic Generation")
@@ -208,7 +174,6 @@ def setup_browser_menu(browser: aqt.browser.Browser):
 
         reading_for_mnemonic = kata_to_hira(note["reading_on"]) if note["reading_on"] else note["reading_kun"]
         radicals = note["radicals_names"].split(", ") if "radicals_names" in note else []
-        homophone_word, homophone_part = _homophone_fields_for_reading(note, reading_for_mnemonic)
 
         layout.addWidget(QLabel("Meaning:"))
         meaning_edit = QTextEdit()
@@ -225,28 +190,13 @@ def setup_browser_menu(browser: aqt.browser.Browser):
         radicals_edit.setText(", ".join(radicals))
         layout.addWidget(radicals_edit)
 
-        form_layout = QFormLayout()
-        homophone_word_input = QLineEdit(dialog)
-        homophone_word_input.setText(homophone_word)
-        homophone_part_input = QLineEdit(dialog)
-        homophone_part_input.setText(homophone_part)
-        form_layout.addRow("Homophone word:", homophone_word_input)
-        form_layout.addRow('Exact "homophone part":', homophone_part_input)
-        layout.addLayout(form_layout)
-
         button_box = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
             Qt.Orientation.Horizontal,
             dialog,
         )
 
-        def accept_if_valid():
-            if bool(homophone_word_input.text().strip()) != bool(homophone_part_input.text().strip()):
-                showWarning("Either provide both homophone fields, or leave both empty.")
-                return
-            dialog.accept()
-
-        button_box.accepted.connect(accept_if_valid)
+        button_box.accepted.connect(dialog.accept)
         button_box.rejected.connect(dialog.reject)
         layout.addWidget(button_box)
 
@@ -256,16 +206,9 @@ def setup_browser_menu(browser: aqt.browser.Browser):
             edited_meaning = meaning_edit.toPlainText()
             edited_reading = reading_edit.toPlainText()
             edited_radicals = [r.strip() for r in radicals_edit.toPlainText().split(",")]
-            edited_homophone_word = homophone_word_input.text()
-            edited_homophone_part = homophone_part_input.text()
 
             def process_single_mnemonic():
                 try:
-                    _store_custom_homophone_if_present(
-                        edited_reading,
-                        edited_homophone_word,
-                        edited_homophone_part,
-                    )
                     meaning_mnemonic, reading_mnemonic = get_reading_and_meaning_mnemonic(
                         edited_meaning,
                         edited_radicals,
@@ -301,8 +244,7 @@ def setup_browser_menu(browser: aqt.browser.Browser):
             threading.Thread(target=process_single_mnemonic, daemon=True).start()
 
     def _open_single_vocabulary_mnemonic_dialog(note):
-        from aqt.qt import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QTextEdit, QVBoxLayout, Qt
-        from aqt.utils import showWarning
+        from aqt.qt import QDialog, QDialogButtonBox, QLabel, QTextEdit, QVBoxLayout, Qt
 
         dialog = QDialog(browser)
         dialog.setWindowTitle("Edit Vocabulary Mnemonic Generation")
@@ -312,7 +254,6 @@ def setup_browser_menu(browser: aqt.browser.Browser):
         word = note["word"]
         primary_meaning = extract_primary_meaning(note["meanings"])
         reading_for_mnemonic = first_reading(note["readings"])
-        homophone_word, homophone_part = _homophone_fields_for_reading(note, reading_for_mnemonic)
 
         layout.addWidget(QLabel("Meaning for LLM prompt:"))
         meaning_edit = QTextEdit()
@@ -330,28 +271,13 @@ def setup_browser_menu(browser: aqt.browser.Browser):
         reading_edit.setText(reading_for_mnemonic)
         layout.addWidget(reading_edit)
 
-        form_layout = QFormLayout()
-        homophone_word_input = QLineEdit(dialog)
-        homophone_word_input.setText(homophone_word)
-        homophone_part_input = QLineEdit(dialog)
-        homophone_part_input.setText(homophone_part)
-        form_layout.addRow("Homophone word:", homophone_word_input)
-        form_layout.addRow('Exact "homophone part":', homophone_part_input)
-        layout.addLayout(form_layout)
-
         button_box = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
             Qt.Orientation.Horizontal,
             dialog,
         )
 
-        def accept_if_valid():
-            if bool(homophone_word_input.text().strip()) != bool(homophone_part_input.text().strip()):
-                showWarning("Either provide both homophone fields, or leave both empty.")
-                return
-            dialog.accept()
-
-        button_box.accepted.connect(accept_if_valid)
+        button_box.accepted.connect(dialog.accept)
         button_box.rejected.connect(dialog.reject)
         layout.addWidget(button_box)
 
@@ -360,16 +286,9 @@ def setup_browser_menu(browser: aqt.browser.Browser):
         if dialog.exec():
             edited_meaning = meaning_edit.toPlainText()
             edited_reading = reading_edit.toPlainText()
-            edited_homophone_word = homophone_word_input.text()
-            edited_homophone_part = homophone_part_input.text()
 
             def process_single_vocabulary_mnemonic():
                 try:
-                    _store_custom_homophone_if_present(
-                        edited_reading,
-                        edited_homophone_word,
-                        edited_homophone_part,
-                    )
                     reading_mnemonic = get_vocabulary_reading_mnemonic(
                         word,
                         edited_meaning,

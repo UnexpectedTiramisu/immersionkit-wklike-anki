@@ -6,11 +6,9 @@ from aqt.qt import (
     QActionGroup,
     QDialog,
     QDialogButtonBox,
-    QInputDialog,
     QKeySequence,
     QMenu,
     QSpinBox,
-    QTextEdit,
     QVBoxLayout,
 )
 from aqt.utils import showInfo, showWarning
@@ -23,14 +21,7 @@ from ..addon_config import (
 )
 from ..addon_logging import log_action
 from ..cache import resource_cache
-from ..events import HOMOPHONE_CREATED, RADICAL_ASSIGNMENT_COMPLETED, publish, subscribe
-from ..card_suspension_handler import unsuspend_note_cards_if_ready
-from ..llm_handler import (
-    HomophoneSetupCancelled,
-    HomophoneSetupSkipped,
-    find_reading_homophone,
-    find_vocabulary_reading_homophones,
-)
+from ..events import HOMOPHONE_CREATED, RADICAL_ASSIGNMENT_COMPLETED, subscribe
 from ..mnemonics.service import (
     is_kanji_note,
     is_word_note,
@@ -41,7 +32,7 @@ from ..paths import CUSTOM_READING_MNEMONICS_PATH, LOGFILE_PATH, RESOURCE_DATABA
 from ..state import config, get_mode, get_wk_level, set_mode
 from ..system_ui.files import open_file
 from ..tag_config import get_anki_tag, get_keyboard_shortcut
-from ..utils import first_reading, kata_to_hira
+from .homophone_setup import open_homophone_setup_dialog
 from ..wk import change_wk_level
 from .radical_assignment_dialog import open_radical_assignment_dialog
 
@@ -79,51 +70,6 @@ def setup_menu(mw):
             f"{RESOURCE_DATABASE_PATH}",
             parent=mw,
         )
-
-    def search_homophones():
-        if not resource_cache.sqlite_available():
-            showWarning(
-                "The resource database is missing or outdated. Build it first with CardAutoGen > Build Resource Database.",
-                parent=mw,
-            )
-            return
-
-        reading, accepted = QInputDialog.getText(mw, "Search Homophones", "Kana reading:")
-        if not accepted:
-            return
-
-        reading = kata_to_hira(reading.strip())
-        if not reading:
-            showWarning("Please enter a kana reading.", parent=mw)
-            return
-
-        matches = resource_cache.search_homophones(reading)
-        dialog = QDialog(mw)
-        dialog.setWindowTitle(f"Homophones for {reading}")
-
-        layout = QVBoxLayout()
-        results = QTextEdit(dialog)
-        results.setReadOnly(True)
-
-        if matches:
-            lines = []
-            for match in matches:
-                source_word = f" [{match['source_word']}]" if match["source_word"] else ""
-                lines.append(
-                    f"{match['reading']} - {match['english_word']} "
-                    f"({match['homophone_part']}) - {match['source']}{source_word}"
-                )
-            results.setPlainText("\n".join(lines))
-        else:
-            results.setPlainText(f"No homophones found for {reading}.")
-
-        layout.addWidget(results)
-        button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dialog)
-        button_box.rejected.connect(dialog.reject)
-        layout.addWidget(button_box)
-        dialog.setLayout(layout)
-        dialog.resize(640, 420)
-        dialog.exec()
 
     def manual_homophone_tag():
         return get_anki_tag("requires_manual_homophone_config")
@@ -184,49 +130,7 @@ def setup_menu(mw):
         if not mw.col:
             return
 
-        tag = manual_homophone_tag()
-        for note_id in missing_homophone_note_ids():
-            note = mw.col.get_note(note_id)
-            if is_kanji_note(note):
-                reading = kata_to_hira(note["reading_on"]) if note["reading_on"] else note["reading_kun"]
-                find_homophone = lambda: find_reading_homophone(
-                    reading,
-                    resource_cache,
-                    interactive=True,
-                )
-            elif is_word_note(note):
-                reading = first_reading(note["readings"])
-                find_homophone = lambda: find_vocabulary_reading_homophones(
-                    note["word"],
-                    reading,
-                    resource_cache,
-                    interactive=True,
-                    col=mw.col,
-                )
-            else:
-                continue
-
-            try:
-                homophone = find_homophone()
-                confirmed_homophone = find_homophone()
-            except HomophoneSetupCancelled:
-                log_action("[INFO] Missing homophone definition cancelled.")
-                break
-            except HomophoneSetupSkipped:
-                if is_word_note(note):
-                    note.remove_tag(tag)
-                    note.remove_tag(get_anki_tag("requires_vocabulary_reading_mnemonic"))
-                    mw.col.update_note(note)
-                    unsuspend_note_cards_if_ready(note)
-                    log_action(f"[INFO] Skipped vocabulary homophone definition for note: {note.id}")
-                    publish(HOMOPHONE_CREATED, note_id=note.id)
-                continue
-
-            if homophone and confirmed_homophone:
-                note.remove_tag(tag)
-                mw.col.update_note(note)
-                log_action(f"[INFO] Defined missing homophone for note: {note.id}")
-                publish(HOMOPHONE_CREATED, note_id=note.id)
+        open_homophone_setup_dialog(parent=mw)
 
     def set_client_mode():
         set_mode("client")
@@ -358,10 +262,6 @@ def setup_menu(mw):
     action_build_resource_database = QAction("Build Resource Database", mw)
     action_build_resource_database.triggered.connect(build_resource_database)
     menu.addAction(action_build_resource_database)
-
-    action_search_homophones = QAction("Search Homophones by Reading", mw)
-    action_search_homophones.triggered.connect(search_homophones)
-    menu.addAction(action_search_homophones)
 
     action_define_missing_homophones = QAction(missing_homophone_action_text(), mw)
     action_define_missing_homophones.setShortcut(QKeySequence(get_keyboard_shortcut("define_missing_homophones")))

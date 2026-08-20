@@ -3,7 +3,7 @@ import subprocess
 import requests
 import re
 
-from .cache import resource_cache
+from .cache import extract_reading_mnemonic_entry, resource_cache
 from .tag_config import get_llm_model
 from .utils import kata_to_hira
 from .vocabulary_mnemonics import vocabulary_reading_mnemonic_parts
@@ -89,11 +89,11 @@ def format_reading_homophones(reading_homophones):
     lines = []
     for homophone in reading_homophones:
         reading = homophone.get("reading", "")
-        english_word = homophone.get("english_word", "")
+        english_phrase = homophone.get("english_phrase", "")
         if reading:
-            lines.append(f"{reading}: {english_word}")
+            lines.append(f"{reading}: {english_phrase}")
         else:
-            lines.append(english_word)
+            lines.append(english_phrase)
 
     return "\n".join(line for line in lines if line)
 
@@ -177,36 +177,20 @@ def parse_reading_mnemonic_response(content):
 
     return match.group("reading").strip()
 
-def extract_reading_parts(reading_mnemonic):
-    if not reading_mnemonic:
-        return None
-
-    pattern = r'<reading>(.*?)</reading>\s*(.*?)\s*\((.*?)\)'
-    match = re.search(pattern, reading_mnemonic)
-    if not match:
-        return None
-
-    reading_parts = [
-        match.group(1),
-        match.group(2),
-        match.group(3),
-    ]
-    reading_parts[1] = f"{reading_parts[0]}{reading_parts[1]}"
-    return reading_parts
-
 def custom_homophone_result(reading):
     custom_mnemonics = resource_cache.custom_reading_mnemonics()
     if reading not in custom_mnemonics:
         return None
 
     entry = custom_mnemonics[reading]
+    reading_mnemonic = entry["reading_mnemonic"]
+    reading_entry = extract_reading_mnemonic_entry(reading_mnemonic)
+    if not reading_entry or reading_entry["reading"] != reading:
+        return None
+
     return {
         'kanji': '',
-        'reading_parts': [
-            entry['homophone_part'],
-            entry['english_word'],
-            reading
-        ]
+        **reading_entry,
     }
 
 def find_reading_homophone(reading, kanji_data, interactive=False):
@@ -309,6 +293,38 @@ def tag_mnemonic_contents(mnemonic_str, search_term, tag, trailing_char_count=0,
 
     return mnemonic_str
 
+
+def reading_markup_phrase(reading_mnemonic):
+    if not reading_mnemonic:
+        return None
+
+    match = re.search(r"\s*\([ぁ-ゖァ-ヺー.]+\)", reading_mnemonic)
+    if not match:
+        return None
+    return reading_mnemonic[: match.start()].strip()
+
+
+def tag_reading_homophone(mnemonic_str, homophone_result):
+    reading_homophone = homophone_result["english_phrase"]
+    reading_mnemonic = homophone_result.get("reading_mnemonic")
+    markup_phrase = reading_markup_phrase(reading_mnemonic)
+
+    if markup_phrase:
+        replacement = f"{markup_phrase} ({homophone_result['reading']})"
+        return re.sub(
+            re.escape(reading_homophone),
+            replacement,
+            mnemonic_str,
+            flags=re.IGNORECASE,
+        )
+
+    return tag_mnemonic_contents(
+        mnemonic_str,
+        reading_homophone,
+        'reading',
+        trailing_insert=homophone_result["reading"],
+    )
+
 def get_reading_and_meaning_mnemonic(meaning: str, radicals: list[str], reading, kanji_data, interactive=False):
     print(f"Generating meaning mnemonics for {meaning} using radicals {radicals}")
 
@@ -328,8 +344,7 @@ def get_reading_and_meaning_mnemonic(meaning: str, radicals: list[str], reading,
     homophone_result = find_reading_homophone(reading, kanji_data, interactive=interactive)
     if homophone_result:
         # kanji = homophone_result['kanji']
-        reading_parts = homophone_result['reading_parts']
-        reading_homophone = reading_parts[1]
+        reading_homophone = homophone_result["english_phrase"]
     else:
         # kanji = ''
         reading_homophone = ''
@@ -356,9 +371,7 @@ def get_reading_and_meaning_mnemonic(meaning: str, radicals: list[str], reading,
             else:
                 raise e
 
-    reading_response = tag_mnemonic_contents(reading_response, reading_homophone, 'reading',
-                                    trailing_char_count=len(reading_homophone) - len(homophone_result['reading_parts'][0]),
-                                    trailing_insert=homophone_result['reading_parts'][2])
+    reading_response = tag_reading_homophone(reading_response, homophone_result)
     reading_response = tag_mnemonic_contents(reading_response, meaning, 'kanji')
 
     for radical in radicals:
@@ -402,8 +415,8 @@ def get_vocabulary_reading_mnemonic(
 
     reading_homophones = [
         {
-            "reading": homophone_result["reading_parts"][2],
-            "english_word": homophone_result["reading_parts"][1],
+            "reading": homophone_result["reading"],
+            "english_phrase": homophone_result["english_phrase"],
         }
         for homophone_result in homophone_results
     ]
@@ -433,15 +446,7 @@ def get_vocabulary_reading_mnemonic(
                 raise e
 
     for homophone_result in homophone_results:
-        reading_parts = homophone_result["reading_parts"]
-        reading_homophone = reading_parts[1]
-        reading_response = tag_mnemonic_contents(
-            reading_response,
-            reading_homophone,
-            'reading',
-            trailing_char_count=len(reading_homophone) - len(reading_parts[0]),
-            trailing_insert=reading_parts[2],
-        )
+        reading_response = tag_reading_homophone(reading_response, homophone_result)
     reading_response = tag_mnemonic_contents(reading_response, vocabulary_meaning, 'vocabulary')
 
     return reading_response

@@ -25,23 +25,23 @@ yaml = YAML(typ="safe")
 yaml.default_flow_style = False
 
 
-RESOURCE_DATABASE_SCHEMA_VERSION = 3
+RESOURCE_DATABASE_SCHEMA_VERSION = 5
 _READING_TAG_PATTERN = re.compile(r"<reading>(.*?)</reading>", re.DOTALL)
 _READING_KANA_PATTERN = re.compile(r"\(([ぁ-ゖァ-ヺー.]+)\)")
 _HTML_TAG_PATTERN = re.compile(r"<[^>]+>")
 _TRAILING_READING_CONTEXT_PATTERN = re.compile(r"[\s\"'“”‘’.,!?;:。]+$")
 
 
-def extract_cached_reading_parts(reading_mnemonic: Optional[str]) -> Optional[list[str]]:
-    reading_parts = extract_cached_reading_parts_list(reading_mnemonic)
-    return reading_parts[0] if reading_parts else None
+def extract_reading_mnemonic_entry(reading_mnemonic: Optional[str]) -> Optional[dict[str, str]]:
+    entries = extract_reading_mnemonic_entries(reading_mnemonic)
+    return entries[0] if entries else None
 
 
-def extract_cached_reading_parts_list(reading_mnemonic: Optional[str]) -> list[list[str]]:
+def extract_reading_mnemonic_entries(reading_mnemonic: Optional[str]) -> list[dict[str, str]]:
     if not reading_mnemonic:
         return []
 
-    reading_parts = []
+    entries = []
     previous_reading_end = 0
     for reading_match in _READING_KANA_PATTERN.finditer(reading_mnemonic):
         mnemonic_text = reading_mnemonic[previous_reading_end : reading_match.start()]
@@ -52,23 +52,26 @@ def extract_cached_reading_parts_list(reading_mnemonic: Optional[str]) -> list[l
             continue
 
         first_tag = tag_matches[0]
-        last_tag = tag_matches[-1]
-        phrase_end = len(mnemonic_text) if len(tag_matches) == 1 else last_tag.end()
-        english_phrase = _strip_mnemonic_markup(mnemonic_text[first_tag.start() : phrase_end])
-        homophone_part = _strip_mnemonic_markup(first_tag.group(1))
+        phrase_markup = mnemonic_text[first_tag.start() :].strip()
+        phrase_markup = _TRAILING_READING_CONTEXT_PATTERN.sub("", phrase_markup).strip()
+        english_phrase = _strip_mnemonic_markup(phrase_markup)
         reading = kata_to_hira(reading_match.group(1))
 
-        if not homophone_part or not english_phrase or not reading:
+        if not phrase_markup or not english_phrase or not reading:
             continue
 
-        reading_parts.append(
-            [
-                homophone_part,
-                english_phrase,
-                reading,
-            ]
+        entries.append(
+            {
+                "english_phrase": english_phrase,
+                "reading": reading,
+                "reading_mnemonic": f"{phrase_markup} ({reading})",
+            }
         )
-    return reading_parts
+    return entries
+
+
+def _reading_mnemonic_with_reading(reading_mnemonic: str, reading: str) -> str:
+    return _READING_KANA_PATTERN.sub(f"({reading})", reading_mnemonic, count=1)
 
 
 def _strip_mnemonic_markup(text: str) -> str:
@@ -185,8 +188,8 @@ class ResourceCache:
             CREATE TABLE kanji_homophones (
                 reading TEXT NOT NULL,
                 kanji_id TEXT NOT NULL,
-                homophone_part TEXT NOT NULL,
-                english_word TEXT NOT NULL,
+                english_phrase TEXT NOT NULL,
+                reading_mnemonic TEXT NOT NULL,
                 sort_order INTEGER NOT NULL,
                 PRIMARY KEY (reading, kanji_id)
             );
@@ -215,8 +218,8 @@ class ResourceCache:
                 reading TEXT NOT NULL,
                 vocabulary_id TEXT NOT NULL,
                 source_word TEXT NOT NULL,
-                homophone_part TEXT NOT NULL,
-                english_word TEXT NOT NULL,
+                english_phrase TEXT NOT NULL,
+                reading_mnemonic TEXT NOT NULL,
                 sort_order INTEGER NOT NULL,
                 PRIMARY KEY (reading, vocabulary_id)
             );
@@ -225,8 +228,8 @@ class ResourceCache:
 
             CREATE TABLE custom_homophones (
                 reading TEXT PRIMARY KEY,
-                homophone_part TEXT NOT NULL,
-                english_word TEXT NOT NULL
+                english_phrase TEXT NOT NULL,
+                reading_mnemonic TEXT NOT NULL
             );
 
             CREATE TABLE radicals (
@@ -273,19 +276,33 @@ class ResourceCache:
                     (reading, str(kanji_id), "kun"),
                 )
 
-            reading_parts = extract_cached_reading_parts(entry.get("reading_mnemonic"))
-            if not reading_parts:
+            reading_entry = extract_reading_mnemonic_entry(entry.get("reading_mnemonic"))
+            if not reading_entry:
                 continue
 
             readings = set(entry.get("readings_on", []) or []) | set(entry.get("readings_kun", []) or [])
             for reading in readings:
+                homophone_entry = {
+                    **reading_entry,
+                    "reading": reading,
+                    "reading_mnemonic": _reading_mnemonic_with_reading(
+                        reading_entry["reading_mnemonic"],
+                        reading,
+                    ),
+                }
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO kanji_homophones(
-                        reading, kanji_id, homophone_part, english_word, sort_order
+                        reading, kanji_id, english_phrase, reading_mnemonic, sort_order
                     ) VALUES (?, ?, ?, ?, ?)
                     """,
-                    (reading, str(kanji_id), reading_parts[0], reading_parts[1], sort_order),
+                    (
+                        reading,
+                        str(kanji_id),
+                        homophone_entry["english_phrase"],
+                        homophone_entry["reading_mnemonic"],
+                        sort_order,
+                    ),
                 )
 
     def _insert_vocabulary_data(
@@ -315,21 +332,28 @@ class ResourceCache:
                 kanji_readings_by_word.get,
             )
 
-            extracted_reading_parts = extract_cached_reading_parts_list(entry.get("reading_mnemonic"))
-            if not extracted_reading_parts:
+            extracted_reading_entries = extract_reading_mnemonic_entries(entry.get("reading_mnemonic"))
+            if not extracted_reading_entries:
                 continue
 
-            for reading_parts in extracted_reading_parts:
-                if _word_contains_literal_kana_reading(word, reading_parts[2]):
+            for reading_entry in extracted_reading_entries:
+                if _word_contains_literal_kana_reading(word, reading_entry["reading"]):
                     continue
 
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO vocabulary_homophones(
-                        reading, vocabulary_id, source_word, homophone_part, english_word, sort_order
+                        reading, vocabulary_id, source_word, english_phrase, reading_mnemonic, sort_order
                     ) VALUES (?, ?, ?, ?, ?, ?)
                     """,
-                    (reading_parts[2], str(vocabulary_id), word, reading_parts[0], reading_parts[1], sort_order),
+                    (
+                        reading_entry["reading"],
+                        str(vocabulary_id),
+                        word,
+                        reading_entry["english_phrase"],
+                        reading_entry["reading_mnemonic"],
+                        sort_order,
+                    ),
                 )
 
     def _insert_vocabulary_kanji_readings(
@@ -424,17 +448,19 @@ class ResourceCache:
 
     def _insert_custom_homophones(self, conn: sqlite3.Connection, custom_homophones: dict[str, Any]) -> None:
         for reading, entry in custom_homophones.items():
-            homophone_part = entry.get("homophone_part")
-            english_word = entry.get("english_word")
-            if not reading or not homophone_part or not english_word:
+            reading_mnemonic = entry.get("reading_mnemonic")
+            reading_entry = extract_reading_mnemonic_entry(reading_mnemonic)
+            if reading_entry and reading_entry["reading"] != reading:
+                reading_entry = None
+            if not reading or not reading_entry:
                 continue
 
             conn.execute(
                 """
-                INSERT OR REPLACE INTO custom_homophones(reading, homophone_part, english_word)
+                INSERT OR REPLACE INTO custom_homophones(reading, english_phrase, reading_mnemonic)
                 VALUES (?, ?, ?)
                 """,
-                (reading, homophone_part, english_word),
+                (reading, reading_entry["english_phrase"], reading_entry["reading_mnemonic"]),
             )
 
     def kanji_entry_for_word(self, word: str) -> Optional[dict[str, Any]]:
@@ -529,7 +555,7 @@ class ResourceCache:
             with _connect_resource_database() as conn:
                 custom_row = conn.execute(
                     """
-                    SELECT homophone_part, english_word
+                    SELECT english_phrase, reading_mnemonic
                     FROM custom_homophones
                     WHERE reading = ?
                     """,
@@ -538,12 +564,14 @@ class ResourceCache:
                 if custom_row:
                     return {
                         "kanji": "",
-                        "reading_parts": [custom_row["homophone_part"], custom_row["english_word"], reading],
+                        "english_phrase": custom_row["english_phrase"],
+                        "reading": reading,
+                        "reading_mnemonic": custom_row["reading_mnemonic"],
                     }
 
                 row = conn.execute(
                     """
-                    SELECT k.word, kh.homophone_part, kh.english_word
+                    SELECT k.word, kh.english_phrase, kh.reading_mnemonic
                     FROM kanji_homophones kh
                     JOIN kanji k ON k.id = kh.kanji_id
                     WHERE kh.reading = ?
@@ -556,7 +584,9 @@ class ResourceCache:
                 return None
             return {
                 "kanji": row["word"],
-                "reading_parts": [row["homophone_part"], row["english_word"], reading],
+                "english_phrase": row["english_phrase"],
+                "reading": reading,
+                "reading_mnemonic": row["reading_mnemonic"],
             }
 
         return None
@@ -566,7 +596,7 @@ class ResourceCache:
             with _connect_resource_database() as conn:
                 custom_row = conn.execute(
                     """
-                    SELECT homophone_part, english_word
+                    SELECT english_phrase, reading_mnemonic
                     FROM custom_homophones
                     WHERE reading = ?
                     """,
@@ -575,12 +605,14 @@ class ResourceCache:
                 if custom_row:
                     return {
                         "word": "",
-                        "reading_parts": [custom_row["homophone_part"], custom_row["english_word"], reading],
+                        "english_phrase": custom_row["english_phrase"],
+                        "reading": reading,
+                        "reading_mnemonic": custom_row["reading_mnemonic"],
                     }
 
                 row = conn.execute(
                     """
-                    SELECT source_word, homophone_part, english_word
+                    SELECT source_word, english_phrase, reading_mnemonic
                     FROM vocabulary_homophones
                     WHERE reading = ?
                     ORDER BY sort_order
@@ -592,87 +624,12 @@ class ResourceCache:
                 return None
             return {
                 "word": row["source_word"],
-                "reading_parts": [row["homophone_part"], row["english_word"], reading],
+                "english_phrase": row["english_phrase"],
+                "reading": reading,
+                "reading_mnemonic": row["reading_mnemonic"],
             }
 
         return None
-
-    def search_homophones(self, reading_query: str, limit: int = 100) -> list[dict[str, str]]:
-        if not reading_query or not self.sqlite_available():
-            return []
-
-        with _connect_resource_database() as conn:
-            rows = conn.execute(
-                """
-                SELECT source, reading, source_word, homophone_part, english_word
-                FROM (
-                    SELECT
-                        'custom' AS source,
-                        reading,
-                        '' AS source_word,
-                        homophone_part,
-                        english_word,
-                        0 AS source_order,
-                        0 AS sort_order
-                    FROM custom_homophones
-                    WHERE reading = ? OR reading LIKE ?
-
-                    UNION ALL
-
-                    SELECT
-                        'kanji' AS source,
-                        kh.reading,
-                        k.word AS source_word,
-                        kh.homophone_part,
-                        kh.english_word,
-                        1 AS source_order,
-                        kh.sort_order
-                    FROM kanji_homophones kh
-                    JOIN kanji k ON k.id = kh.kanji_id
-                    WHERE kh.reading = ? OR kh.reading LIKE ?
-
-                    UNION ALL
-
-                    SELECT
-                        'vocabulary' AS source,
-                        reading,
-                        source_word,
-                        homophone_part,
-                        english_word,
-                        2 AS source_order,
-                        sort_order
-                    FROM vocabulary_homophones
-                    WHERE reading = ? OR reading LIKE ?
-                )
-                ORDER BY
-                    CASE WHEN reading = ? THEN 0 ELSE 1 END,
-                    reading,
-                    source_order,
-                    sort_order
-                LIMIT ?
-                """,
-                (
-                    reading_query,
-                    f"{reading_query}%",
-                    reading_query,
-                    f"{reading_query}%",
-                    reading_query,
-                    f"{reading_query}%",
-                    reading_query,
-                    limit,
-                ),
-            ).fetchall()
-
-        return [
-            {
-                "source": row["source"],
-                "reading": row["reading"],
-                "source_word": row["source_word"],
-                "homophone_part": row["homophone_part"],
-                "english_word": row["english_word"],
-            }
-            for row in rows
-        ]
 
     def load_vocabulary(self) -> dict[str, Any]:
         print(f"[DEBUG] Loading known vocabulary from {VOCABULARY_YAML_PATH}")
@@ -991,12 +948,11 @@ class ResourceCache:
             self._custom_reading_mnemonics = yaml.load(f) or {}
         return self._custom_reading_mnemonics
 
-    def set_custom_reading_mnemonic(self, reading: str, english_word: str, homophone_part: str) -> None:
+    def set_custom_reading_mnemonic(self, reading: str, reading_mnemonic: str) -> None:
         custom_mnemonics = self.custom_reading_mnemonics()
         replace_existing = reading in custom_mnemonics
         entry = {
-            "english_word": english_word,
-            "homophone_part": homophone_part,
+            "reading_mnemonic": reading_mnemonic,
         }
         custom_mnemonics[reading] = entry
 
