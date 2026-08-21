@@ -25,7 +25,7 @@ yaml = YAML(typ="safe")
 yaml.default_flow_style = False
 
 
-RESOURCE_DATABASE_SCHEMA_VERSION = 5
+RESOURCE_DATABASE_SCHEMA_VERSION = 6
 _READING_TAG_PATTERN = re.compile(r"<reading>(.*?)</reading>", re.DOTALL)
 _READING_KANA_PATTERN = re.compile(r"\(([ぁ-ゖァ-ヺー.]+)\)")
 _HTML_TAG_PATTERN = re.compile(r"<[^>]+>")
@@ -175,6 +175,7 @@ class ResourceCache:
             CREATE TABLE kanji (
                 id TEXT PRIMARY KEY,
                 word TEXT NOT NULL UNIQUE,
+                primary_meaning TEXT,
                 wk_level INTEGER
             );
             CREATE TABLE kanji_readings (
@@ -261,9 +262,11 @@ class ResourceCache:
             if not word:
                 continue
 
+            primary_meaning = self._first_kanji_meaning(entry)
+
             conn.execute(
-                "INSERT INTO kanji(id, word, wk_level) VALUES (?, ?, ?)",
-                (str(kanji_id), word, entry.get("wk_level")),
+                "INSERT INTO kanji(id, word, primary_meaning, wk_level) VALUES (?, ?, ?, ?)",
+                (str(kanji_id), word, primary_meaning, entry.get("wk_level")),
             )
             for reading in entry.get("readings_on", []) or []:
                 conn.execute(
@@ -389,6 +392,15 @@ class ResourceCache:
             return kata_to_hira(str(readings[0]).strip()) if readings else ""
         return kata_to_hira(first_reading(str(readings or "")))
 
+    def _first_kanji_meaning(self, entry: dict[str, Any]) -> Optional[str]:
+        meanings = entry.get("meaning")
+        if meanings is None:
+            meanings = entry.get("meanings")
+        if isinstance(meanings, list):
+            return str(meanings[0]).strip() if meanings else None
+        meaning = str(meanings or "").strip()
+        return meaning or None
+
     def _kanji_readings_by_word(self, kanji_data: dict[str, Any]) -> dict[str, set[str]]:
         readings_by_word: dict[str, set[str]] = {}
         for entry in kanji_data.values():
@@ -466,12 +478,16 @@ class ResourceCache:
     def kanji_entry_for_word(self, word: str) -> Optional[dict[str, Any]]:
         if self.sqlite_available():
             with _connect_resource_database() as conn:
-                row = conn.execute("SELECT id, word, wk_level FROM kanji WHERE word = ?", (word,)).fetchone()
+                row = conn.execute(
+                    "SELECT id, word, primary_meaning, wk_level FROM kanji WHERE word = ?",
+                    (word,),
+                ).fetchone()
             if not row:
                 return None
             readings = self._kanji_readings_by_type(row["id"])
             return {
                 "word": row["word"],
+                "primary_meaning": row["primary_meaning"],
                 "wk_level": row["wk_level"],
                 "readings_on": readings["on"],
                 "readings_kun": readings["kun"],
@@ -481,6 +497,15 @@ class ResourceCache:
             if entry.get("word") == word:
                 return entry
         return None
+
+    def kanji_primary_meaning(self, word: str) -> Optional[str]:
+        if self.sqlite_available():
+            with _connect_resource_database() as conn:
+                row = conn.execute("SELECT primary_meaning FROM kanji WHERE word = ?", (word,)).fetchone()
+            return row["primary_meaning"] if row and row["primary_meaning"] else None
+
+        entry = self.kanji_entry_for_word(word)
+        return self._first_kanji_meaning(entry) if entry else None
 
     def _kanji_readings_by_type(self, kanji_id: str) -> dict[str, list[str]]:
         with _connect_resource_database() as conn:

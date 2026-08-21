@@ -216,6 +216,25 @@ def get_kanji_level(char):
     return resource_cache.kanji_level(char)
 
 
+def get_kanji_primary_meaning(char, jam=None):
+    """Get the primary kanji meaning from the resource cache, falling back to Jamdict."""
+    primary_meaning = resource_cache.kanji_primary_meaning(char)
+    if primary_meaning:
+        return primary_meaning
+
+    jam = jam or Jamdict()
+    kresult = jam.lookup(char)
+    if not kresult.chars:
+        return ""
+
+    meanings_val = (
+        kresult.chars[0].meanings(english_only=True)
+        if callable(kresult.chars[0].meanings)
+        else kresult.chars[0].meanings
+    )
+    return str(meanings_val[0]) if meanings_val else ""
+
+
 def _set_note_fields(note, fields):
     note.fields = []
     for value in fields:
@@ -351,16 +370,7 @@ def create_word_card(
 
     kanji_names = []
     for char in kanji_chars:
-        kresult = jam.lookup(char)
-        if kresult.chars:
-            meanings_val = (
-                kresult.chars[0].meanings(english_only=True)
-                if callable(kresult.chars[0].meanings)
-                else kresult.chars[0].meanings
-            )
-            kanji_names.append(str(meanings_val[0]) if meanings_val else "")
-        else:
-            kanji_names.append("")
+        kanji_names.append(get_kanji_primary_meaning(char, jam=jam))
     kanji_names_str = ", ".join(kanji_names)
     highlighted_context = highlight_context_word(word, kana, context)
 
