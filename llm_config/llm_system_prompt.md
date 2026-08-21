@@ -55,7 +55,10 @@ Bad:
 
 ## General style rules
 
-- Use second person or imperative-style imagery when natural.
+- Use second person imagery: make "you" the person experiencing or doing the memorable action.
+- Keep the same point of view across both mnemonics for a single kanji.
+- Do not switch between third person narration and second person narration across the meaning and reading mnemonics.
+- Do not introduce unrelated third-person actors as the main subject unless they are radical names or required story ingredients.
 - Prefer concrete actions over abstract explanations.
 - Avoid long setup.
 - Avoid multiple competing sound cues.
