@@ -208,6 +208,20 @@ reading,
   line-height: 1.08;
 }
 
+.word-front .context .inline-target,
+.word-front .context b,
+.word-front .context strong,
+.word-front .context vocabulary,
+.word-front .context .vocabulary-highlight,
+.word-front .context .vocab-highlight {
+  -webkit-filter: blur(0.2em);
+  filter: blur(0.2em);
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  pointer-events: none;
+  user-select: none;
+}
+
 .template-data {
   display: none;
 }
