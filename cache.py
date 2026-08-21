@@ -32,6 +32,10 @@ _HTML_TAG_PATTERN = re.compile(r"<[^>]+>")
 _TRAILING_READING_CONTEXT_PATTERN = re.compile(r"[\s\"'“”‘’.,!?;:。]+$")
 
 
+class ResourceDatabaseUnavailable(RuntimeError):
+    pass
+
+
 def extract_reading_mnemonic_entry(reading_mnemonic: Optional[str]) -> Optional[dict[str, str]]:
     entries = extract_reading_mnemonic_entries(reading_mnemonic)
     return entries[0] if entries else None
@@ -122,6 +126,13 @@ class ResourceCache:
             return row is not None and row[0] == RESOURCE_DATABASE_SCHEMA_VERSION
         except sqlite3.Error:
             return False
+
+    def require_sqlite_database(self) -> None:
+        if not self.sqlite_available():
+            raise ResourceDatabaseUnavailable(
+                "Anki Autocard resource database is unavailable. "
+                "Build the SQLite resource database from the Anki Autocard menu before using add-on actions."
+            )
 
     def build_sqlite_database(self) -> dict[str, int]:
         required_paths = [KANJI_YAML_PATH, VOCABULARY_YAML_PATH, RADICALS_YAML_PATH]
@@ -499,13 +510,11 @@ class ResourceCache:
         return None
 
     def kanji_primary_meaning(self, word: str) -> Optional[str]:
-        if self.sqlite_available():
-            with _connect_resource_database() as conn:
-                row = conn.execute("SELECT primary_meaning FROM kanji WHERE word = ?", (word,)).fetchone()
-            return row["primary_meaning"] if row and row["primary_meaning"] else None
+        self.require_sqlite_database()
 
-        entry = self.kanji_entry_for_word(word)
-        return self._first_kanji_meaning(entry) if entry else None
+        with _connect_resource_database() as conn:
+            row = conn.execute("SELECT primary_meaning FROM kanji WHERE word = ?", (word,)).fetchone()
+        return row["primary_meaning"] if row and row["primary_meaning"] else None
 
     def _kanji_readings_by_type(self, kanji_id: str) -> dict[str, list[str]]:
         with _connect_resource_database() as conn:

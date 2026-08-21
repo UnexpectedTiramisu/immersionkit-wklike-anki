@@ -1,6 +1,7 @@
 import aqt
 
 from .addon_logging import log_action
+from .cache import ResourceDatabaseUnavailable, resource_cache
 from .cards import create_kanji_card, create_word_card, get_kanji_level, should_create_kanji_card
 from .state import get_wk_level, notes_to_process
 from .tag_config import get_anki_tag, requires_kanji_tag, source_staging_tag, unlock_at_wk_tag
@@ -37,6 +38,15 @@ def process_queued_notes():
     print(f"[DEBUG] Processing queued notes: {notes_to_process}")
     col = aqt.mw.col
     new_kanji = []
+
+    try:
+        resource_cache.require_sqlite_database()
+    except ResourceDatabaseUnavailable as error:
+        log_action(f"[ERROR] {error}")
+        from aqt.utils import showWarning
+
+        showWarning(str(error), parent=aqt.mw)
+        return
 
     while notes_to_process:
         note_info = notes_to_process.pop(0)
