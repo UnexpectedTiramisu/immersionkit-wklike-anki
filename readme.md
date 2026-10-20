@@ -63,6 +63,9 @@ For readings of combinations of readings that do not yet a have known homophone,
 ![](assets/readme_screenshot_custom_homophone_config.png)
 
 
+## Licenses
+To map kanji visual elements to radicals, [KanjiVG](https://kanjivg.tagaini.net/) is used and included in this project as a git submodule.
+
 ## Structure
 
 - `card_processing/`: note creation, processing, radical assignment, and suspension

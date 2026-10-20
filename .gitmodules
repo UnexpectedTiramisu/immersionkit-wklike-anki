@@ -1,0 +1,3 @@
+[submodule "radical_decomposition/kanjivg"]
+	path = radical_decomposition/kanjivg
+	url = git@github.com:KanjiVG/kanjivg.git

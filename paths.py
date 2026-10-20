@@ -25,4 +25,4 @@ LLM_PROMPT_TEMPLATE_PATH = os.path.join(ADDON_DIR, "llm_config", "llm_prompt_tem
 LLM_SYSTEM_PROMPT_PATH = os.path.join(ADDON_DIR, "llm_config", "llm_system_prompt.md")
 VOCABULARY_LLM_PROMPT_TEMPLATE_PATH = os.path.join(ADDON_DIR, "llm_config", "vocabulary_llm_prompt_template.md")
 VOCABULARY_LLM_SYSTEM_PROMPT_PATH = os.path.join(ADDON_DIR, "llm_config", "vocabulary_llm_system_prompt.md")
-KANJIVG_BASE_PATH = os.path.join(ADDON_DIR, "radical_decomposition", "kanjivg-master", "kanji")
+KANJIVG_BASE_PATH = os.path.join(ADDON_DIR, "radical_decomposition", "kanjivg", "kanji")
