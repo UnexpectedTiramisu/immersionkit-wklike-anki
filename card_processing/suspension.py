@@ -1,6 +1,6 @@
-from .addon_logging import log_action
-from .state import get_wk_level
-from .tag_config import get_anki_tag, get_autogeneration_exclude_tags, tag_prefix
+from ..diagnostics.addon_logging import log_action
+from ..runtime.state import get_wk_level
+from ..config.tag_config import get_anki_tag, get_autogeneration_exclude_tags, tag_prefix
 
 
 KANJI_NOTE_TYPE = "Encountered Kanji Model"

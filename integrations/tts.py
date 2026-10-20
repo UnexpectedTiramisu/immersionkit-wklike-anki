@@ -4,8 +4,8 @@ from typing import Optional
 from types import ModuleType
 from importlib import import_module
 
-from .addon_logging import log_action
-from .state import config
+from ..diagnostics.addon_logging import log_action
+from ..runtime.state import config
 
 AWESOMETTS_ADDON_ID = "1436550454"
 

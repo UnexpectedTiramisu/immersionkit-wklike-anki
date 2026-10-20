@@ -1,5 +1,5 @@
-from .addon_config import AddonConfig
-from .paths import CONFIG_PATH
+from ..config.addon_config import AddonConfig
+from ..paths import CONFIG_PATH
 
 
 config = AddonConfig(CONFIG_PATH)

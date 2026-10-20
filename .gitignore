@@ -6,3 +6,10 @@
 .venv
 /.venv/
 /radical_decomposition/kanjivg-master/kanji/
+prototype/
+logs/*
+llm/todo
+resources.sqlite3
+llm/yomitan_tags.go
+custom_reading_mnemonics.yaml
+custom_radicals.yaml

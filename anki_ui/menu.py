@@ -13,15 +13,15 @@ from aqt.qt import (
 )
 from aqt.utils import showInfo, showWarning
 
-from ..addon_config import (
+from ..config.addon_config import (
     MNEMONIC_GENERATION_ALWAYS,
     MNEMONIC_GENERATION_LOCKED,
     MNEMONIC_GENERATION_NEVER,
     normalize_mnemonic_generation_mode,
 )
-from ..addon_logging import log_action
-from ..cache import resource_cache
-from ..events import HOMOPHONE_CREATED, RADICAL_ASSIGNMENT_COMPLETED, subscribe
+from ..diagnostics.addon_logging import log_action
+from ..resources.cache import resource_cache
+from ..runtime.events import HOMOPHONE_CREATED, RADICAL_ASSIGNMENT_COMPLETED, subscribe
 from ..mnemonics.service import (
     is_kanji_note,
     is_word_note,
@@ -29,11 +29,11 @@ from ..mnemonics.service import (
     mark_word_note_for_mnemonic_generation,
 )
 from ..paths import CUSTOM_READING_MNEMONICS_PATH, LOGFILE_PATH, RESOURCE_DATABASE_PATH
-from ..state import config, get_mode, get_wk_level, set_mode
+from ..runtime.state import config, get_mode, get_wk_level, set_mode
 from ..system_ui.files import open_file
-from ..tag_config import get_anki_tag, get_keyboard_shortcut
+from ..config.tag_config import get_anki_tag, get_keyboard_shortcut
 from .homophone_setup import open_homophone_setup_dialog
-from ..wk import change_wk_level
+from ..integrations.wanikani import change_wk_level
 from .radical_assignment_dialog import open_radical_assignment_dialog
 
 

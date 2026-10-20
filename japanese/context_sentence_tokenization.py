@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 
-from .utils import kata_to_hira
+from .text import kata_to_hira
 
 
 _JANOME_TOKENIZER = None

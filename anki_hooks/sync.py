@@ -1,10 +1,10 @@
 import requests
 import aqt
 
-from .card_suspension_handler import unsuspend_note_cards_if_ready
-from .addon_logging import log_action
-from .state import config
-from .tag_config import tag_prefix
+from ..card_processing.suspension import unsuspend_note_cards_if_ready
+from ..diagnostics.addon_logging import log_action
+from ..runtime.state import config
+from ..config.tag_config import tag_prefix
 
 
 def before_sync():

@@ -3,10 +3,10 @@ import subprocess
 import requests
 import re
 
-from .cache import extract_reading_mnemonic_entry, resource_cache
-from .tag_config import get_llm_model
-from .utils import kata_to_hira
-from .vocabulary_mnemonics import vocabulary_reading_mnemonic_parts
+from ..resources.cache import extract_reading_mnemonic_entry, resource_cache
+from ..config.tag_config import get_llm_model
+from ..japanese.text import kata_to_hira
+from .vocabulary import vocabulary_reading_mnemonic_parts
 
 
 class MissingReadingHomophoneError(Exception):
@@ -205,7 +205,7 @@ def find_reading_homophone(reading, kanji_data, interactive=False):
     if not interactive:
         return False
 
-    from .anki_ui.homophone_setup import HomophoneDialogCancelled, HomophoneDialogSkipped, define_custom_homophone
+    from ..anki_ui.homophone_setup import HomophoneDialogCancelled, HomophoneDialogSkipped, define_custom_homophone
 
     try:
         return define_custom_homophone(reading)
@@ -226,7 +226,7 @@ def find_vocabulary_reading_homophone(word, reading, vocabulary_data, interactiv
     if not interactive:
         return False
 
-    from .anki_ui.homophone_setup import HomophoneDialogCancelled, HomophoneDialogSkipped, define_custom_homophone
+    from ..anki_ui.homophone_setup import HomophoneDialogCancelled, HomophoneDialogSkipped, define_custom_homophone
 
     try:
         return define_custom_homophone(reading, vocabulary=word, allow_skip=True)

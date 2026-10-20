@@ -1,4 +1,4 @@
-from .paths import LOGFILE_PATH
+from ..paths import LOGFILE_PATH
 
 
 def log_action(msg: str) -> None:

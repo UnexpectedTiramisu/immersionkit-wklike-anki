@@ -3,7 +3,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 from typing import Optional
 
-from ..cache import resource_cache
+from ..resources.cache import resource_cache
 from ..paths import KANJIVG_BASE_PATH
 from .decompose import (
     DecompositionCandidate,

@@ -2,7 +2,7 @@ import os
 import sys
 
 # Add vendor directory to module search path
-parent_dir = os.path.abspath(os.path.dirname(__file__))
+parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 vendor_dir = os.path.join(parent_dir, 'lib')
 
 sys.path.append(vendor_dir)
@@ -11,7 +11,7 @@ from jamdict import Jamdict
 from collections import Counter
 from typing import Dict, List, Tuple
 
-from .utils import kata_to_hira
+from .text import kata_to_hira
 
 jam = Jamdict()
 

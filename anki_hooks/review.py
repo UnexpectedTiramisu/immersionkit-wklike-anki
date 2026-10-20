@@ -1,9 +1,9 @@
 from anki.notes import Note
 from aqt import gui_hooks
 
-from .card_suspension_handler import unsuspend_note_cards_if_ready
-from .addon_logging import log_action
-from .tag_config import requires_kanji_tag
+from ..card_processing.suspension import unsuspend_note_cards_if_ready
+from ..diagnostics.addon_logging import log_action
+from ..config.tag_config import requires_kanji_tag
 
 
 def setup_review_hook():

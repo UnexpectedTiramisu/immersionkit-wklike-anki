@@ -1,20 +1,20 @@
 import threading
 import time
 
-from .addon_config import (
+from ..config.addon_config import (
     MNEMONIC_GENERATION_ALWAYS,
     MNEMONIC_GENERATION_LOCKED,
     normalize_mnemonic_generation_mode,
 )
-from .lock_detection import is_system_locked
-from .llm_handler import unload_llm_if_idle
-from .mnemonics.service import (
+from ..system_ui.lock_detection import is_system_locked
+from ..mnemonics.llm_handler import unload_llm_if_idle
+from ..mnemonics.service import (
     find_kanji_notes_with_generatable_mnemonics,
     find_vocab_notes_with_generatable_mnemonics,
     process_kanji_cards_for_mnemonics,
     process_vocab_cards_for_mnemonics,
 )
-from .queue_processor import process_queued_notes
+from ..card_processing.queue_processor import process_queued_notes
 from .state import config
 
 

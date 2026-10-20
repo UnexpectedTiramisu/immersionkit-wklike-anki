@@ -3,12 +3,12 @@ import aqt
 from anki import hooks
 from aqt import gui_hooks
 
-from .anki_ui.browser import setup_browser_menu
-from .anki_ui.menu import setup_menu
-from .queue_processor import on_note_added
-from .anki_ui.radical_assignment_dialog import install_radical_assignment_shutdown_hook
-from .review import setup_review_hook
-from .sync import after_sync, before_sync
+from ..anki_ui.browser import setup_browser_menu
+from ..anki_ui.menu import setup_menu
+from ..card_processing.queue_processor import on_note_added
+from ..anki_ui.radical_assignment_dialog import install_radical_assignment_shutdown_hook
+from ..anki_hooks.review import setup_review_hook
+from ..anki_hooks.sync import after_sync, before_sync
 from .workers import start_workers
 
 

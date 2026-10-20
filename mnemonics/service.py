@@ -3,13 +3,13 @@ from typing import Callable, Optional
 
 import aqt
 
-from ..addon_logging import log_action
-from ..cache import resource_cache
-from ..card_suspension_handler import suspend_note_cards, unsuspend_note_cards_if_ready
-from ..llm_handler import MissingReadingHomophoneError, get_reading_and_meaning_mnemonic, get_vocabulary_reading_mnemonic
-from ..tag_config import get_anki_tag, get_autogeneration_exclude_tags
-from ..utils import extract_primary_meaning, first_reading, kata_to_hira
-from ..vocabulary_mnemonics import vocabulary_needs_reading_mnemonic
+from ..diagnostics.addon_logging import log_action
+from ..resources.cache import resource_cache
+from ..card_processing.suspension import suspend_note_cards, unsuspend_note_cards_if_ready
+from .llm_handler import MissingReadingHomophoneError, get_reading_and_meaning_mnemonic, get_vocabulary_reading_mnemonic
+from ..config.tag_config import get_anki_tag, get_autogeneration_exclude_tags
+from ..japanese.text import extract_primary_meaning, first_reading, kata_to_hira
+from .vocabulary import vocabulary_needs_reading_mnemonic
 
 
 KANJI_NOTE_TYPE = "Encountered Kanji Model"

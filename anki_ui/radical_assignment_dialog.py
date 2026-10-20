@@ -35,11 +35,11 @@ except ImportError:
     except ImportError:
         from PyQt5.QtSvg import QSvgWidget
 
-from ..cache import resource_cache
-from ..events import RADICAL_ASSIGNMENT_COMPLETED, publish
-from ..radical_assignment import RadicalAssignment, radical_remapper
+from ..resources.cache import resource_cache
+from ..runtime.events import RADICAL_ASSIGNMENT_COMPLETED, publish
+from ..card_processing.radical_assignment import RadicalAssignment, radical_remapper
 from ..radical_decomposition.path_adapter import KanjiRenderData, RadicalDisplay, RenderZone, get_kanji_render_data
-from ..tag_config import get_anki_tag
+from ..config.tag_config import get_anki_tag
 
 
 _open_dialogs: list["RadicalAssignmentDialog"] = []

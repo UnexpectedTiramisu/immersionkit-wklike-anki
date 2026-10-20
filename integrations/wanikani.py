@@ -1,8 +1,8 @@
 from aqt import mw
 
-from .state import set_wk_level
-from .card_suspension_handler import is_note_available_for_current_level, unsuspend_note_cards_if_ready
-from .tag_config import unlock_at_wk_tag
+from ..runtime.state import set_wk_level
+from ..card_processing.suspension import is_note_available_for_current_level, unsuspend_note_cards_if_ready
+from ..config.tag_config import unlock_at_wk_tag
 
 
 def change_wk_level(new_level):

@@ -1,6 +1,6 @@
 import re
 
-from ..yomitan_sense_remapper import YOMITAN_TAG_DESCRIPTIONS
+from .yomitan_sense_remapper import YOMITAN_TAG_DESCRIPTIONS
 from .base import MeaningFormat, VocabularyMeaningFormatter, render_meaning_list, unique
 
 

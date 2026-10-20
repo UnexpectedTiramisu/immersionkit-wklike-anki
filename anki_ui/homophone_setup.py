@@ -26,18 +26,18 @@ from aqt.qt import (
 )
 from aqt.utils import showInfo, showWarning
 
-from ..addon_logging import log_action
-from ..cache import resource_cache
-from ..card_suspension_handler import unsuspend_note_cards_if_ready
-from ..events import HOMOPHONE_CREATED, publish
-from ..llm_handler import (
+from ..diagnostics.addon_logging import log_action
+from ..resources.cache import resource_cache
+from ..card_processing.suspension import unsuspend_note_cards_if_ready
+from ..runtime.events import HOMOPHONE_CREATED, publish
+from ..mnemonics.llm_handler import (
     find_reading_homophone,
     find_vocabulary_reading_homophone,
     vocabulary_homophone_target_readings,
 )
 from ..mnemonics.service import is_kanji_note, is_word_note
-from ..tag_config import get_anki_tag
-from ..utils import first_reading, kata_to_hira
+from ..config.tag_config import get_anki_tag
+from ..japanese.text import first_reading, kata_to_hira
 
 
 class HomophoneDialogCancelled(Exception):
@@ -382,7 +382,7 @@ def define_custom_homophone(reading, vocabulary=None, allow_skip=False):
         allow_skip=allow_skip,
     )
     resource_cache.set_custom_reading_mnemonic(reading, reading_mnemonic)
-    from ..cache import extract_reading_mnemonic_entry
+    from ..resources.cache import extract_reading_mnemonic_entry
 
     return {"kanji": "", **extract_reading_mnemonic_entry(reading_mnemonic)}
 

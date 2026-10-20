@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from html import escape
 from typing import Iterable, Optional
 
-from .cache import resource_cache
-from .tag_config import get_anki_tag
+from ..resources.cache import resource_cache
+from ..config.tag_config import get_anki_tag
 
 
 @dataclass(frozen=True)

@@ -51,6 +51,6 @@ def _path_has_anki_addons21(path: Union[str, os.PathLike[str]]) -> bool:
 
 if running_under_anki_addon():
     print("[DEBUG] Running in Anki context")
-    from .bootstrap import initialize
+    from .runtime.bootstrap import initialize
 
     initialize()

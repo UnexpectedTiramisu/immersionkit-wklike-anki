@@ -1,6 +1,6 @@
 import subprocess
 
-from ..addon_logging import log_action
+from ..diagnostics.addon_logging import log_action
 
 
 def send_notification(title, message):

@@ -2,7 +2,7 @@ import html
 import re
 from dataclasses import dataclass, field
 
-from ..yomitan_sense_remapper import YOMITAN_TAG_DESCRIPTIONS, from_yomitan_tag
+from .yomitan_sense_remapper import YOMITAN_TAG_DESCRIPTIONS, from_yomitan_tag
 
 
 @dataclass

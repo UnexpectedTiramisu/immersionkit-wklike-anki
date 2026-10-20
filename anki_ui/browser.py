@@ -3,9 +3,9 @@ import traceback
 
 import aqt
 
-from ..addon_logging import log_action
-from ..cache import resource_cache
-from ..llm_handler import (
+from ..diagnostics.addon_logging import log_action
+from ..resources.cache import resource_cache
+from ..mnemonics.llm_handler import (
     HomophoneSetupCancelled,
     get_reading_and_meaning_mnemonic,
     get_vocabulary_reading_mnemonic,
@@ -17,11 +17,11 @@ from ..mnemonics.service import (
     mark_kanji_notes_for_mnemonic_generation,
     mark_word_notes_for_mnemonic_generation,
 )
-from ..queue_processor import process_queued_notes
-from ..state import notes_to_process
+from ..card_processing.queue_processor import process_queued_notes
+from ..runtime.state import notes_to_process
 from ..system_ui.notifications import send_notification
-from ..tag_config import get_anki_tag, get_keyboard_shortcut
-from ..utils import extract_primary_meaning, first_reading, kata_to_hira
+from ..config.tag_config import get_anki_tag, get_keyboard_shortcut
+from ..japanese.text import extract_primary_meaning, first_reading, kata_to_hira
 from .radical_assignment_dialog import open_radical_assignment_dialog
 
 

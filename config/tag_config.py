@@ -2,7 +2,7 @@ import os
 
 import yaml
 
-from .paths import TAG_CONFIG_PATH
+from ..paths import TAG_CONFIG_PATH
 
 
 DEFAULT_ANKI_TAGS = {

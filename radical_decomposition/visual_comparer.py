@@ -8,7 +8,7 @@ from urllib.request import urlopen
 import imagehash
 from PIL import Image, ImageDraw, ImageFont
 
-from ..cache import resource_cache
+from ..resources.cache import resource_cache
 
 
 CANVAS_SIZE = 64

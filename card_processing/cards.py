@@ -1,25 +1,25 @@
 import html
 import re
 
-from .paths import ensure_vendor_path
+from ..paths import ensure_vendor_path
 
 ensure_vendor_path()
 
 from jamdict import Jamdict
 
-from .addon_logging import log_action
-from .cache import resource_cache
-from .card_suspension_handler import suspend_note_cards
-from .context_sentence_tokenization import target_word_spans
-from .most_common_reading import get_most_common_reading
-from .tag_config import get_anki_tag
-from .tts import generate_tts_with_preset
-from .radical_decomposition import decompose
-from .utils import dedupe_pairs, first_reading, kata_to_hira
-from .vocabulary_meaning_formatter import format_vocabulary_meaning
-from .vocabulary_meaning_formatter.base import format_sense_tags
-from .vocabulary_mnemonics import vocabulary_needs_reading_mnemonic
-from .yomitan_sense_remapper import remap_sense_tag
+from ..diagnostics.addon_logging import log_action
+from ..resources.cache import resource_cache
+from .suspension import suspend_note_cards
+from ..japanese.context_sentence_tokenization import target_word_spans
+from ..japanese.most_common_reading import get_most_common_reading
+from ..config.tag_config import get_anki_tag
+from ..integrations.tts import generate_tts_with_preset
+from ..radical_decomposition import decompose
+from ..japanese.text import dedupe_pairs, first_reading, kata_to_hira
+from ..vocabulary_meaning_formatter import format_vocabulary_meaning
+from ..vocabulary_meaning_formatter.base import format_sense_tags
+from ..mnemonics.vocabulary import vocabulary_needs_reading_mnemonic
+from ..vocabulary_meaning_formatter.yomitan_sense_remapper import remap_sense_tag
 
 
 _HTML_TAG_PATTERN = re.compile(r"(<[^>]+>)")

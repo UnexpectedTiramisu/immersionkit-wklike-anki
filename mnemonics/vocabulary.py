@@ -3,8 +3,8 @@ from itertools import product
 from typing import Optional
 import unicodedata
 
-from .cache import resource_cache
-from .utils import get_kanji_chars, kata_to_hira
+from ..resources.cache import resource_cache
+from ..japanese.text import get_kanji_chars, kata_to_hira
 
 
 KANJI_NOTE_TYPE = "Encountered Kanji Model"

@@ -6,9 +6,9 @@ from typing import Optional
 from PIL import Image, ImageDraw
 from svgpathtools import parse_path
 
-from ..cache import resource_cache
+from ..resources.cache import resource_cache
 from ..paths import KANJIVG_BASE_PATH
-from ..utils import dedupe_pairs
+from ..japanese.text import dedupe_pairs
 from .visual_comparer import CANVAS_PADDING, CANVAS_SIZE, VisualRadicalMatch, best_matches
 
 KVG = "{http://kanjivg.tagaini.net}"

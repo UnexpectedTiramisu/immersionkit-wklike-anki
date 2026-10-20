@@ -1,7 +1,7 @@
 import aqt
 
 from .cards import create_kanji_card
-from .tag_config import get_anki_tag, source_staging_tag, tag_prefix
+from ..config.tag_config import get_anki_tag, source_staging_tag, tag_prefix
 
 
 KANJI_DECK_QUERY = 'deck:"Encountered::Kanji"'

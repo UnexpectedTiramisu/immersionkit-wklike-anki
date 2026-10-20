@@ -8,7 +8,7 @@ from typing import Any, Iterator, Optional, overload, Union
 
 from ruamel.yaml import YAML
 
-from .paths import (
+from ..paths import (
     CUSTOM_READING_MNEMONICS_PATH,
     KANJI_YAML_PATH,
     LLM_PROMPT_TEMPLATE_PATH,
@@ -19,7 +19,7 @@ from .paths import (
     VOCABULARY_LLM_SYSTEM_PROMPT_PATH,
     VOCABULARY_YAML_PATH,
 )
-from .utils import first_reading, get_kanji_chars, kata_to_hira
+from ..japanese.text import first_reading, get_kanji_chars, kata_to_hira
 
 yaml = YAML(typ="safe")
 yaml.default_flow_style = False
@@ -382,7 +382,7 @@ class ResourceCache:
         if not reading or not get_kanji_chars(word):
             return
 
-        from .vocabulary_mnemonics import segment_vocabulary_reading
+        from ..mnemonics.vocabulary import segment_vocabulary_reading
 
         for part in segment_vocabulary_reading(word, reading, kanji_readings_lookup=kanji_readings_lookup):
             if part.kind != "kanji" or not part.text or not part.reading:

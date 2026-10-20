@@ -1,11 +1,11 @@
 import aqt
 
-from .addon_logging import log_action
-from .cache import ResourceDatabaseUnavailable, resource_cache
+from ..diagnostics.addon_logging import log_action
+from ..resources.cache import ResourceDatabaseUnavailable, resource_cache
 from .cards import create_kanji_card, create_word_card, get_kanji_level, should_create_kanji_card
-from .state import get_wk_level, notes_to_process
-from .tag_config import get_anki_tag, requires_kanji_tag, source_staging_tag, unlock_at_wk_tag
-from .utils import get_kanji_chars
+from ..runtime.state import get_wk_level, notes_to_process
+from ..config.tag_config import get_anki_tag, requires_kanji_tag, source_staging_tag, unlock_at_wk_tag
+from ..japanese.text import get_kanji_chars
 
 
 def on_note_added(col, note, deck_id):
